@@ -21,8 +21,14 @@ public final class NativeOcr {
                     .addOnSuccessListener(result -> {
                         String text = result.getText() == null ? "" : result.getText().trim();
                         Log.i(TAG, "NativeOcr: complete " + text.length() + " chars");
-                        if (text.isEmpty()) NativeSearchOverlay.showError("未识别到文字，请重新框选题干");
-                        else MainActivity.searchTextFromOverlay(text);
+                        if (text.isEmpty()) {
+                            // OCR 为空：题干可能在 FLAG_SECURE 被涂黑区域（含入口阶段被拦的情况）。
+                            // 改走无障碍读取前台文本树兜底，仍读不到再提示。
+                            Log.i(TAG, "NativeOcr: empty text, falling back to accessibility text");
+                            ScreenCaptureService.readActiveWindowText();
+                        } else {
+                            MainActivity.searchTextFromOverlay(text);
+                        }
                     })
                     .addOnFailureListener(error -> {
                         Log.e(TAG, "NativeOcr: failed", error);

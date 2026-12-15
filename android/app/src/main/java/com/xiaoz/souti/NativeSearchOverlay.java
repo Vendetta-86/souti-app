@@ -171,12 +171,21 @@ public final class NativeSearchOverlay {
     }
 
     private static void showSearching(Context context) {
+        showStatusInternal(context, "正在识别题目…", "正在本地匹配答案，请稍候");
+    }
+
+    /** 状态提示卡片（如：截屏被拦截后改走无障碍读取）。 */
+    public static void showStatus(Context context, String message) {
+        showStatusInternal(context, "正在读取文字…", message);
+    }
+
+    private static void showStatusInternal(Context context, String title, String sub) {
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(context, 20), dp(context, 16), dp(context, 20), dp(context, 16));
         GradientDrawable bg = new GradientDrawable(); bg.setColor(Color.WHITE); bg.setCornerRadius(dp(context, 16)); root.setBackground(bg);
-        root.addView(text(context, "正在识别题目…", 18, Color.rgb(25, 35, 58)));
-        root.addView(text(context, "正在本地匹配答案，请稍候", 14, Color.DKGRAY));
+        root.addView(text(context, title, 18, Color.rgb(25, 35, 58)));
+        root.addView(text(context, sub, 14, Color.DKGRAY));
         show(context, root, dp(context, 300), dp(context, 112));
     }
 

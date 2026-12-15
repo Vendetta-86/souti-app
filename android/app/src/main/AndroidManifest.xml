@@ -38,6 +38,19 @@
             android:foregroundServiceType="mediaProjection"
             android:exported="false" />
 
+        <!-- 无障碍服务：目标 App 用 FLAG_SECURE 禁止截屏时，改读前台窗口文本树兜底。 -->
+        <service
+            android:name=".SoutiAccessibilityService"
+            android:exported="false"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/souti_accessibility_service" />
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -46,6 +46,14 @@ public class ScreenCaptureService extends Service {
 
     public static boolean isRunning() { return running; }
     public static Context getAppContext() { return appContext; }
+
+    /**
+     * 提前注入应用上下文：无障碍文本优先路径不启动本服务，
+     * 但 NativeSearchOverlay 的结果卡片仍依赖这个上下文渲染。
+     */
+    public static void setAppContext(Context context) {
+        if (context != null) appContext = context.getApplicationContext();
+    }
     public static void requestCapture(Context context) {
         Intent capture = new Intent(context, ScreenCaptureService.class).setAction(ACTION_CAPTURE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(capture);
@@ -146,7 +154,16 @@ public class ScreenCaptureService extends Service {
             padded.copyPixelsFromBuffer(buffer);
             Bitmap bitmap = Bitmap.createBitmap(padded, 0, 0, image.getWidth(), image.getHeight());
             captureRequested = false;
-            padded.recycle();
+            if (isBlackFrame(bitmap)) {
+                // 目标 App 开了 FLAG_SECURE：SurfaceFlinger 把窗口像素涂黑，
+                // 截屏拿不到真实画面。改走无障碍服务直接读前台窗口的文本树，
+                // 绕开像素级屏蔽（文本树不受 FLAG_SECURE 影响）。
+                Log.i(TAG, "ScreenCaptureService: frame is black (FLAG_SECURE), falling back to accessibility text");
+                NativeSearchOverlay.showStatus(this, "截屏被目标 App 拦截，正在用无障碍方式读取文字…");
+                try { bitmap.recycle(); } catch (Exception ignored) {}
+                readActiveWindowText();
+                return;
+            }
             Log.i(TAG, "ScreenCaptureService: frame ready for native crop overlay");
             NativeSearchOverlay.showCrop(this, bitmap);
         } catch (Exception error) {
@@ -155,6 +172,53 @@ public class ScreenCaptureService extends Service {
         } finally {
             image.close();
         }
+    }
+
+    /**
+     * 粗略判断整帧是否几乎全黑：FLAG_SECURE 窗口在 MediaProjection 里被涂黑。
+     * 只用作“是否改走无障碍文本”的旁路判断，阈值保守以免误伤正常截图。
+     */
+    private boolean isBlackFrame(Bitmap bitmap) {
+        if (bitmap == null || bitmap.getWidth() == 0 || bitmap.getHeight() == 0) return false;
+        int w = bitmap.getWidth(), h = bitmap.getHeight();
+        long samples = Math.min(60000L, (long) w * h / 64);
+        if (samples <= 0) samples = w * h;
+        long totalLum = 0, bright = 0;
+        for (long i = 0; i < samples; i++) {
+            int x = (int) ((i * 100003) % w);
+            int y = (int) ((i * 100019) % h);
+            int argb = bitmap.getPixel(x, y);
+            int r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
+            int lum = (r * 299 + g * 587 + b * 114) / 1000;
+            totalLum += lum;
+            if (lum > 24) bright++;
+        }
+        double mean = totalLum / (double) samples;
+        double brightRatio = bright / (double) samples;
+        // 整帧很暗且明显亮像素极少 -> 判定为被涂黑
+        return mean < 22 && brightRatio < 0.02;
+    }
+
+    /**
+     * 通过无障碍服务读取前台 App 的可见文本，走已有的纯文本→本地题库匹配通道。
+     * 若用户还没在系统设置里启用无障碍服务，给出可操作的提示。
+     * 供黑帧检测和 OCR 为空两种场景复用。
+     */
+    public static void readActiveWindowText() {
+        SoutiAccessibilityService svc = SoutiAccessibilityService.current();
+        if (svc == null) {
+            NativeSearchOverlay.showError(
+                    "无障碍读取未启用：请前往 设置 → 无障碍 → 已下载的应用，启用「本地搜题」后重试");
+            return;
+        }
+        String text = svc.readActiveWindowText();
+        if (text == null || text.trim().length() < 8) {
+            NativeSearchOverlay.showError("无障碍方式未读取到足够文字，请重试或回到目标页面再点悬浮按钮");
+            return;
+        }
+        Log.i(TAG, "ScreenCaptureService: accessibility text ready " + text.length() + " chars");
+        // 复用 NativeOcr 完成后的同一条链路：纯文本交给 WebView 做本地题库匹配
+        MainActivity.searchTextFromOverlay(text);
     }
 
     private synchronized void finishSession() {

@@ -14,6 +14,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
 
     private static final int FLOATING_PERMISSION_CODE = 1001;
+    private static final String TAG = "SoutiMainActivity";
     private FloatingSearchView floatingSearchView;
     private static MainActivity instance;
 
@@ -23,6 +24,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ExternalScreenCapturePlugin.class);
         super.onCreate(savedInstanceState);
         instance = this;
+        // 无障碍文本优先路径不经过 ScreenCaptureService，结果卡片渲染仍需应用上下文。
+        ScreenCaptureService.setAppContext(this);
 
         // 延迟初始化浮窗，确保 bridge 已就绪
         postInit();
@@ -57,14 +60,24 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void initFloatingSearch() {
+        // 无障碍兜底通道：目标 App 拦截截屏（FLAG_SECURE）时靠它读取题干文字。
+        // 用户没开就给一次明确引导，不弹窗打断做题。
+        if (!SoutiAccessibilityService.isRunning()) {
+            NativeSearchOverlay.showNotice(this,
+                    "提示：到 设置→无障碍 启用「本地搜题」，可读取禁止截屏的 App 文字");
+        }
         floatingSearchView = new FloatingSearchView(this);
         floatingSearchView.setOnCaptureListener(() -> {
             floatingSearchView.hide();
-            // 已取得的 MediaProjection 在本次 App 会话内持续保留；后续点击无需重复授权。
-            if (ScreenCaptureService.isRunning()) {
-                ScreenCaptureService.requestCapture(this);
-            } else {
-                CaptureActivity.start(this);
+            // 文本优先：无障碍读题不走 MediaProjection，不受 FLAG_SECURE/DPM 禁截屏影响；
+            // 读不到足够文字再回落到截屏像素流（已授权则免弹窗直接取帧）。
+            if (!tryAccessibilitySearch()) {
+                // 已取得的 MediaProjection 在本次 App 会话内持续保留；后续点击无需重复授权。
+                if (ScreenCaptureService.isRunning()) {
+                    ScreenCaptureService.requestCapture(this);
+                } else {
+                    CaptureActivity.start(this);
+                }
             }
         });
 
@@ -82,6 +95,33 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    /**
+     * 文本优先搜题：直接用无障碍服务读取前台题干，完全不经过 MediaProjection 截屏链路。
+     * 目标 App 设了 FLAG_SECURE、或 DPM 在用户/资料空间范围内禁了截屏，
+     * 都只影响像素输出，不影响无障碍文本树，这条腿始终可用。
+     *
+     * @return true 表示文本已送入匹配流程（或错误已展示）；false 表示需回落截屏流。
+     */
+    private boolean tryAccessibilitySearch() {
+        SoutiAccessibilityService svc = SoutiAccessibilityService.current();
+        if (svc == null) {
+            return false;
+        }
+        String text = svc.readActiveWindowText();
+        if (text == null) {
+            return false;
+        }
+        String clean = text.trim();
+        if (clean.length() < 8) {
+            // 文字太少：题目可能是图片/公式，或目标 App 故意不暴露文本节点，走像素流。
+            return false;
+        }
+        Log.i(TAG, "MainActivity: accessibility text first, " + clean.length() + " chars");
+        NativeSearchOverlay.showStatus(this, "已读取 " + clean.length() + " 字，正在匹配本地题库…");
+        searchTextFromOverlay(clean);
+        return true;
     }
 
     private void requestFloatingPermission() {
