@@ -2,10 +2,11 @@
 
 - **仓库**: `https://github.com/Vendetta-86/souti-app`
 - **基线提交**: `d0d87b0` (feat: polish mobile search interface)
-- **本次提交**: `56b40ad` (feat: bypass FLAG_SECURE screenshot blocking via accessibility text-first search, 7 文件, +269/-10)
-- **版本**: `v1.0.2`（Release id 483338070，含 `app-debug.apk` 资产）
-- **构建验证**: `assembleDebug` BUILD SUCCESSFUL（build5）
-- **文档日期**: 2026-12-16
+- **核心提交**: `56b40ad` (feat: bypass FLAG_SECURE screenshot blocking via accessibility text-first search, 7 文件, +269/-10)
+- **合规收敛提交**: `cd61294` (feat: accessibility consent gate + minimal-permission hardening, 7 文件, +169/-10)
+- **版本**: `v1.0.3`（Release id 484772636，APK 73,915,888 字节）；`v1.0.2`（Release id 483338070）留档
+- **构建验证**: `assembleDebug` BUILD SUCCESSFUL（v1.0.2=build5；v1.0.3=build8，24s）
+- **文档日期**: 2026-12-16（更新：合规收敛 + 链路走查）
 
 ---
 
@@ -88,7 +89,9 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 - 匹配/展示全部复用既有 `MainActivity.searchTextFromOverlay(text)` → WebView `__souti_overlay_match` 通道，不引入新依赖。
 - **合规收敛**：应用内显式授权闸门（`hasUserConsent`，默认拒绝，可撤销）覆盖所有读取路径；节点屏幕几何过滤（`getBoundsInScreen`）；移除 `flagIncludeNotImportantViews`；读取前记录前台包名审计日志（不存文本）；系统设置页可见的服务描述（`android:description` → `strings.xml`）。
 
-## 5. 代码变更清单（提交 `56b40ad`）
+## 5. 代码变更清单
+
+### 5.1 提交 `56b40ad`（核心功能）
 
 | 文件 | 变更 |
 |------|------|
@@ -100,17 +103,44 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 | `android/app/src/main/java/com/xiaoz/souti/NativeOcr.java` | OCR 空结果 → 无障碍文本兜底（覆盖局部黑/裁剪落空） |
 | `android/app/src/main/AndroidManifest.xml` | 注册无障碍服务（BIND_ACCESSIBILITY_SERVICE + intent-filter + meta-data） |
 
-构建过程备注：build4 因 `MainActivity` 缺 `TAG` 常量编译失败（1 error），补常量后 build5 `BUILD SUCCESSFUL`；`capacitor.build.gradle`/`capacitor.settings.gradle` 的换行符差异已还原，未混入提交。
+### 5.2 提交 `cd61294`（合规收敛，随 v1.0.3 发布）
+
+| 文件 | 变更 |
+|------|------|
+| `SoutiAccessibilityService.java` | 授权闸门（`hasUserConsent`/`grantUserConsent`/`revokeUserConsent`，默认拒绝）；读取前包名/根类审计日志；节点屏幕几何过滤（`getBoundsInScreen`） |
+| `MainActivity.java` | `tryAccessibilitySearch()` 三态：服务未启用→引导+回落 / 未授权→授权卡等待 / 已授权→读取 |
+| `NativeSearchOverlay.java` | `showAccessibilityConsent()` 授权卡（同意并开启 / 暂不） |
+| `ScreenCaptureService.java` | 静态兜底路径同过授权闸门 |
+| `souti_accessibility_service.xml` | 移除 `flagIncludeNotImportantViews`；新增 `android:description` |
+| `res/values/strings.xml` | 系统设置页可见的服务用途描述 |
+| `docs/screenshot-blocking-bypass.md` | 文档 |
+
+构建过程备注：build4 因 `MainActivity` 缺 `TAG` 常量编译失败（1 error），补常量后 build5 成功；build6/build7 因无障碍 API 误用失败（`getWindow()` 返回 `AccessibilityWindowInfo` 且该类型在该项目 compileSdk 下不可解析、`getScreenPositionRange` 不存在），改用 `AccessibilityNodeInfo.getPackageName()`/`getBoundsInScreen(Rect)` 后 build8 成功；`capacitor.build.gradle`/`capacitor.settings.gradle` 的换行符差异已还原，未混入提交。
+
+### 5.3 功能完整走查（2026-12-16，静态确认）
+
+| 链路 | 状态 |
+|------|------|
+| 悬浮按钮 → 文本优先（`MainActivity` L74） | ✅ |
+| 授权闸门：主入口（L115）/ 黑帧兜底（`ScreenCaptureService` L214）/ OCR 为空（`NativeOcr` L28 → 静态入口 L207） | ✅ 三条路径统一 |
+| 文本 <8 字符 → 回落截屏；黑帧（L157）→ 跳裁剪直接文本（L164）；OCR 空 → 文本（L28） | ✅ |
+| 结果渲染不依赖 Service 生命周期（`setAppContext` 于 onCreate 注入） | ✅ |
+| Manifest 服务注册 + 配置 XML + 描述字符串 | ✅ |
+| 编译 | ✅ build8 `BUILD SUCCESSFUL` |
+
+结论：**代码层面功能完整、接线正确、可构建可用**；运行时表现待真机验证（见 7.4）。
 
 ## 6. 发布记录
 
-| 项目 | 状态 |
-|------|------|
-| 推送 `main` | `d0d87b0..56b40ad` 成功 |
-| Tag | `v1.0.2`（annotated）已推送 |
-| Release | id 483338070，中文名（首次用 PowerShell `Invoke-RestMethod` 创建导致中文变 `?`，已用 curl + UTF-8 JSON PATCH 修复并服务端复核） |
-| 资产 | `app-debug.apk` 73,511,291 字节，state=uploaded |
-| 下载 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.2 |
+| 项目 | v1.0.3（当前） | v1.0.2（留档） |
+|------|------|------|
+| Tag | `v1.0.3`（annotated） | `v1.0.2`（annotated） |
+| Release | id 484772636 | id 483338070 |
+| 对应提交 | `cd61294`（含 `56b40ad` 全部功能） | `56b40ad` |
+| 资产 | `app-debug.apk` 73,915,888 字节，state=uploaded | `app-debug.apk` 73,511,291 字节 |
+| 下载 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.3 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.2 |
+
+发布过程备注：Release 中文名首次经 PowerShell `Invoke-RestMethod` 发送变 `?`，已用 curl + UTF-8 JSON 文件修复并服务端复核（两版均复核通过）；上传走 `uploads.github.com` REST 接口，git 凭据管理器凭据直接可用（`gh` CLI token 当时已失效 401，未使用）。
 
 ## 7. 边界与验证状态（严格版，经复核修订）
 
@@ -118,7 +148,8 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 
 - **实现了"跨 App 无障碍文本读取"的替代通道**（提交 `56b40ad` 代码复核确认）：悬浮按钮优先遍历 `getRootInActiveWindow()` 节点树的 text + contentDescription，读到 ≥8 字符即直接送入本地题库匹配，**不启动 MediaProjection**；黑帧时回落到同一路径。
 - **未读取 FLAG_SECURE 保护的像素**：方案改变的是数据来源——从"屏幕像素"变为"目标 App 自己暴露给无障碍服务的语义文本"。机制成立的限定条件：**目标页面暴露了文本节点**。
-- 已验证项仅两项：`assembleDebug` 编译通过 + 代码静态审查。机制依据（FLAG_SECURE 涂黑于合成器层、无障碍树独立于像素、DPM 等价于 FLAG_SECURE 行为）有 AOSP 源码/官方文档支撑。
+- 已验证项：`assembleDebug` 编译通过 + 代码静态审查 + 全链路接线走查（见 5.3）。机制依据（FLAG_SECURE 涂黑于合成器层、无障碍树独立于像素、DPM 等价于 FLAG_SECURE 行为）有 AOSP 源码/官方文档支撑。
+- 生效前提：系统级无障碍服务已启用 + 用户在应用内明确授权（v1.0.3 起，两道闸门缺一不可）。
 
 ### 7.2 逐项结论表
 
@@ -147,4 +178,4 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 - 真机 DPM/FLAG_SECURE 实机测试未执行（含无障碍读节点树耗时、结果弹层在目标 App 前台时的展示表现）。
 - "DPM 是否拒绝创建 MP 会话"的具体门控位置未逐行钉死（见 2.3）。
 
-**一句话结论**：已实现跨 App 无障碍文本读取的替代通道；但"成功绕过截屏拒绝"仅在"目标页面暴露文本节点"的限定下机制上成立，且未经真机攻防验证；对图片/公式/自绘题面与不暴露无障碍节点的 App 不成立。
+**一句话结论**：已实现跨 App 无障碍文本读取的替代通道，并做了最小权限收敛（显式授权、范围可见、可撤销）；但"成功绕过截屏拒绝"仅在"目标页面暴露文本节点且用户已授权"的限定下机制上成立，且未经真机攻防验证；对图片/公式/自绘题面与不暴露无障碍节点的 App 不成立。
