@@ -1,7 +1,10 @@
 package com.xiaoz.souti;
 
 import android.accessibilityservice.AccessibilityService;
+import android.graphics.Point;
+import android.graphics.Rect;
 import android.util.Log;
+import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 
@@ -23,7 +26,9 @@ import java.util.Set;
  */
 public class SoutiAccessibilityService extends AccessibilityService {
     private static final String TAG = "SoutiCapture";
+    private static final String KEY_ACCESSIBILITY_CONSENT = "accessibility_consent_v1";
     private static volatile SoutiAccessibilityService instance;
+    private final Set<String> recentPackages = new LinkedHashSet<>();
 
     public static boolean isRunning() {
         return instance != null;
@@ -32,6 +37,75 @@ public class SoutiAccessibilityService extends AccessibilityService {
     /** 返回当前已连接的服务实例；用户未启用时为 null。 */
     public static SoutiAccessibilityService current() {
         return instance;
+    }
+
+    /**
+     * 读取授权：用户在应用内明确同意后才允许读取屏幕文本。
+     * 这是最小权限的显式闸门，独立于系统设置里的服务开关。
+     */
+    public boolean hasUserConsent() {
+        return getSharedPreferences(KEY_ACCESSIBILITY_CONSENT, MODE_PRIVATE)
+                .getBoolean("granted", false);
+    }
+
+    public void grantUserConsent() {
+        getSharedPreferences(KEY_ACCESSIBILITY_CONSENT, MODE_PRIVATE)
+                .edit().putBoolean("granted", true).apply();
+    }
+
+    public void revokeUserConsent() {
+        getSharedPreferences(KEY_ACCESSIBILITY_CONSENT, MODE_PRIVATE)
+                .edit().putBoolean("granted", false).apply();
+    }
+
+    /**
+     * 读取前审计日志：记录当前前台窗口来源（包名/窗口标题），便于自查读取范围。
+     * 不存储任何读取到的文本内容。
+     */
+    private void logActiveWindowSource(AccessibilityNodeInfo root) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            CharSequence pkg = root.getPackageName();
+            if (pkg != null) {
+                String p = pkg.toString();
+                sb.append(" pkg=").append(p);
+                recentPackages.add(p);
+                if (recentPackages.size() > 8) recentPackages.remove(recentPackages.iterator().next());
+            }
+            CharSequence cls = root.getClassName();
+            if (cls != null && cls.length() > 0) {
+                sb.append(" rootClass=").append(cls);
+            }
+            if (sb.length() > 0) Log.i(TAG, "a11y read source:" + sb);
+        } catch (Exception e) {
+            Log.w(TAG, "logActiveWindowSource failed", e);
+        }
+    }
+
+    /** 屏幕物理尺寸（dp 无关，仅用于几何过滤）。 */
+    private Point displayMetrics() {
+        try {
+            WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+            Point p = new Point();
+            if (wm != null) wm.getDefaultDisplay().getRealSize(p);
+            return p;
+        } catch (Exception e) {
+            return new Point(0, 0);
+        }
+    }
+
+    /** 判断节点是否在屏幕几何范围内（过滤离屏/陈旧子树）。 */
+    private boolean isOnScreen(AccessibilityNodeInfo node) {
+        try {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            if (r.isEmpty()) return false;
+            Point screen = displayMetrics();
+            if (screen.x <= 0 || screen.y <= 0) return true; // 拿不到屏幕尺寸时保守放行
+            return r.right > 0 && r.bottom > 0 && r.left < screen.x && r.top < screen.y;
+        } catch (Exception e) {
+            return false; // 拿不到位置的节点不读
+        }
     }
 
     @Override
@@ -68,6 +142,7 @@ public class SoutiAccessibilityService extends AccessibilityService {
                 Log.w(TAG, "readActiveWindowText: root is null");
                 return null;
             }
+            logActiveWindowSource(root);
             List<AccessibilityNodeInfo> toVisit = new ArrayList<>();
             toVisit.add(root);
             StringBuilder text = new StringBuilder();
@@ -75,6 +150,11 @@ public class SoutiAccessibilityService extends AccessibilityService {
             while (!toVisit.isEmpty()) {
                 AccessibilityNodeInfo node = toVisit.remove(toVisit.size() - 1);
                 if (node == null) continue;
+                // 几何过滤：只处理可见区域内的节点，跳过离屏/陈旧子树
+                if (!isOnScreen(node)) {
+                    try { node.recycle(); } catch (Exception ignored) {}
+                    continue;
+                }
                 try {
                     CharSequence t = node.getText();
                     if (t != null && t.length() > 0) {

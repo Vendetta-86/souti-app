@@ -86,6 +86,7 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 - 黑帧启发式：采样均值亮度 <22 且亮像素占比 <2% 判黑（防纯白/正常页误判）。
 - `ScreenCaptureService.setAppContext(Context)`：文本优先路径不启动 Service，但结果卡片渲染依赖应用上下文，由 MainActivity `onCreate` 注入。
 - 匹配/展示全部复用既有 `MainActivity.searchTextFromOverlay(text)` → WebView `__souti_overlay_match` 通道，不引入新依赖。
+- **合规收敛**：应用内显式授权闸门（`hasUserConsent`，默认拒绝，可撤销）覆盖所有读取路径；节点屏幕几何过滤（`getBoundsInScreen`）；移除 `flagIncludeNotImportantViews`；读取前记录前台包名审计日志（不存文本）；系统设置页可见的服务描述（`android:description` → `strings.xml`）。
 
 ## 5. 代码变更清单（提交 `56b40ad`）
 
@@ -132,8 +133,14 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 
 ### 7.3 风险
 
-1. **范围过宽**：服务未限制目标包名或题目节点，读取活动窗口的完整无障碍节点树（所有 text + contentDescription，无包名/节点过滤）——可接触任意前台 App 的可访问文本，不是最小权限的"题目读取"实现。（注：无障碍节点树本身只含系统判定对无障碍重要的节点，比"所有视图文本"略窄，但不改变范围过宽的结论。）
-2. **发布合规风险高**：Google Play 明确禁止使用 Accessibility API 绕过 Android 的安全或隐私控制；本方案代码与文档均把用途写明为"绕过 FLAG_SECURE"，会显著增加审核拒绝、下架或账号处罚风险（[Google Play Accessibility API 政策](https://support.google.com/googleplay/android-developer/answer/18977446)、[AccessibilityService 使用要求](https://support.google.com/googleplay/android-developer/answer/10964491)）。即便不上传网络，读取范围与用途本身仍是风险点。
+1. **范围过宽（已收敛）**：服务未限制目标包名，读取的是活动窗口的完整无障碍节点树，可接触任意前台 App 的可访问文本。为最小权限已做以下收敛（构建验证通过）：
+   - **应用内显式授权闸门**：用户未在应用内点"同意"前，任何路径（主入口/黑帧兜底/OCR 为空兜底）都不读取屏幕文本；同意可随时撤销（SharedPreferences，默认拒绝）。
+   - **屏幕几何过滤**：只处理与屏幕相交的节点，跳过离屏/陈旧子树。
+   - **移除 `flagIncludeNotImportantViews`**：不再主动纳入"非重要视图"，读取范围收缩到系统默认认为重要的节点。
+   - **读取前审计日志**：每次读取记录前台包名与根类名到 logcat（不存储读取到的文本内容）。
+   - **系统设置页可见的服务描述**（XML `android:description`）：说明用途（本地题库匹配）、范围（仅当前页面可见文字）、可关闭。
+   - 仍属跨 App 读取（这是功能本身决定的），但授权可见、范围可验证、可撤销。
+2. **发布合规风险**：Google Play 明确禁止使用 Accessibility API 绕过 Android 的安全或隐私控制；本方案用途即"绕过 FLAG_SECURE"，会显著增加审核拒绝、下架或账号处罚风险（[Google Play Accessibility API 政策](https://support.google.com/googleplay/android-developer/answer/18977446)、[AccessibilityService 使用要求](https://support.google.com/googleplay/android-developer/answer/10964491)）。即便不上传网络，读取范围与用途本身仍是风险点。上列收敛（显式授权 + 最小化声明 + 用途描述）是降低审核风险的标准动作，不能消除"用途即绕过"这一根本风险。
 
 ### 7.4 已知剩余项
 

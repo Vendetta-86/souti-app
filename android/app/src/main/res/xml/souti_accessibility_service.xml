@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 无障碍配置：允许本服务读取前台窗口的可见文本，
-     用于在目标 App 用 FLAG_SECURE 禁止截屏时兜底提取题干文字。 -->
+<!-- 无障碍配置：在用户主动使用「读取屏幕文字」搜题功能时，
+     读取当前页面的可见文本用于本地题库匹配。
+     只声明实际需要的能力：窗口状态/内容变化事件 + 读取窗口文本。
+     不抓取手势、不操控设备、不收集额外数据。 -->
 <accessibility-service
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagDefault|flagReportViewIds|flagIncludeNotImportantViews"
+    android:accessibilityFlags="flagDefault|flagReportViewIds"
     android:canRetrieveWindowContent="true"
     android:canPerformGestures="false"
+    android:description="@string/accessibility_service_description"
     android:notificationTimeout="0" />

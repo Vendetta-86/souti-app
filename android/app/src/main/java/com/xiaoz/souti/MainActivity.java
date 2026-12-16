@@ -98,24 +98,44 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * 文本优先搜题：直接用无障碍服务读取前台题干，完全不经过 MediaProjection 截屏链路。
-     * 目标 App 设了 FLAG_SECURE、或 DPM 在用户/资料空间范围内禁了截屏，
-     * 都只影响像素输出，不影响无障碍文本树，这条腿始终可用。
+     * 文本优先搜题：用无障碍服务读取前台题干，不经过 MediaProjection 截屏链路。
+     * 读取前需满足两道闸门：系统级无障碍服务已启用 + 用户在应用内明确授权。
      *
-     * @return true 表示文本已送入匹配流程（或错误已展示）；false 表示需回落截屏流。
+     * @return true 表示本条通道已处理（文本已送入匹配，或正在等待用户操作授权卡）；
+     *         false 表示无障碍通道不可用，需回落截屏流。
      */
     private boolean tryAccessibilitySearch() {
         SoutiAccessibilityService svc = SoutiAccessibilityService.current();
         if (svc == null) {
+            // 系统级无障碍服务未启用：给一次引导，同时不阻塞截屏回落
+            NativeSearchOverlay.showNotice(this,
+                    "提示：到 设置→无障碍 启用「本地搜题」后，可读取禁止截屏页面的文字（需同意授权）");
             return false;
         }
+        if (!svc.hasUserConsent()) {
+            // 应用内显式授权闸门：未经用户同意不读取任何屏幕文本
+            NativeSearchOverlay.showAccessibilityConsent(this,
+                    () -> {
+                        svc.grantUserConsent();
+                        proceedAccessibilitySearch(svc);
+                    },
+                    null);
+            return true; // 等待用户操作，本点击不再回落截屏，避免双弹窗
+        }
+        return proceedAccessibilitySearch(svc);
+    }
+
+    /**
+     * 已授权后的实际读取与匹配。读不到足够文字则回落截屏流。
+     */
+    private boolean proceedAccessibilitySearch(SoutiAccessibilityService svc) {
         String text = svc.readActiveWindowText();
         if (text == null) {
             return false;
         }
         String clean = text.trim();
         if (clean.length() < 8) {
-            // 文字太少：题目可能是图片/公式，或目标 App 故意不暴露文本节点，走像素流。
+            // 文字太少：题目可能是图片/公式，或目标 App 不暴露文本节点，走像素流。
             return false;
         }
         Log.i(TAG, "MainActivity: accessibility text first, " + clean.length() + " chars");

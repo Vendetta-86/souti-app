@@ -211,6 +211,12 @@ public class ScreenCaptureService extends Service {
                     "无障碍读取未启用：请前往 设置 → 无障碍 → 已下载的应用，启用「本地搜题」后重试");
             return;
         }
+        if (!svc.hasUserConsent()) {
+            // 与主入口同一道闸门：用户未明确同意时不读取屏幕文本
+            NativeSearchOverlay.showError(
+                    "尚未授权读取屏幕文字：点悬浮搜索后会弹出授权卡，同意后即可使用");
+            return;
+        }
         String text = svc.readActiveWindowText();
         if (text == null || text.trim().length() < 8) {
             NativeSearchOverlay.showError("无障碍方式未读取到足够文字，请重试或回到目标页面再点悬浮按钮");

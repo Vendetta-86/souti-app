@@ -4,4 +4,5 @@
     <string name="title_activity_main">本地搜题</string>
     <string name="package_name">com.xiaoz.souti</string>
     <string name="custom_url_scheme">com.xiaoz.souti</string>
+    <string name="accessibility_service_description">本地搜题辅助服务。当你点击搜题时，读取当前页面的可见文字并用于本地题库匹配；不抓取手势、不操控设备、不联网上传文本。你可在系统设置中随时关闭本服务。</string>
 </resources>
