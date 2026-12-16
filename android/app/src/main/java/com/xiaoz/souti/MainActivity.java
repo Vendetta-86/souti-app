@@ -113,18 +113,43 @@ public class MainActivity extends BridgeActivity {
             return false;
         }
         if (!svc.hasUserConsent()) {
-            // 应用内显式授权闸门：未经用户同意不读取任何屏幕文本；
+            // 应用内显式授权闸门（默认拒绝、可撤销）：未经用户同意不读取任何屏幕文本；
             // 授权卡上显示即将读取的目标 App，让用户在同意前看到实际范围。
-            NativeSearchOverlay.showAccessibilityConsent(this,
-                    svc.currentForegroundPackage(),
-                    () -> {
-                        svc.grantUserConsent();
-                        proceedAccessibilitySearch(svc);
-                    },
-                    null);
+            showConsentForTarget(svc);
             return true; // 等待用户操作，本点击不再回落截屏，避免双弹窗
         }
+        // 已通过授权闸门，但读取前仍须核对"同意对象 == 当前前台"：
+        // 卡片展示到点"同意"之间存在时间差，期间前台 App 可能切换；
+        // 若同意时看到的目标与实际读取对象不一致，则取消本次读取并重新确认，不静默读取。
+        String expected = svc.lastConfirmedPackage();
+        String now = svc.currentForegroundPackage();
+        boolean mismatch = (expected == null) != (now == null)
+                || (expected != null && !expected.equals(now));
+        if (mismatch) {
+            Log.w(TAG, "MainActivity: foreground app changed after consent (expected="
+                    + expected + ", now=" + now + "); re-confirming");
+            NativeSearchOverlay.showStatus(this, "前台应用已切换，已取消本次读取，请重新确认目标应用");
+            showConsentForTarget(svc);
+            return true; // 等待重新确认，本点击不回落截屏、不读取
+        }
         return proceedAccessibilitySearch(svc);
+    }
+
+    /**
+     * 展示授权卡：卡片显示当前前台 App（即即将读取的对象）。
+     * 用户点"同意"后记录确认对象；随后 tryAccessibilitySearch 的复核通过才读取。
+     * 若期间前台 App 切换，卡片会针对新目标重新展示，
+     * 避免"同意了 App A、实际读取 App B"。
+     */
+    private void showConsentForTarget(SoutiAccessibilityService svc) {
+        final String target = svc.currentForegroundPackage();
+        NativeSearchOverlay.showAccessibilityConsent(this, target,
+                () -> {
+                    svc.grantUserConsent();
+                    svc.setLastConfirmedPackage(target);
+                    tryAccessibilitySearch();
+                },
+                null);
     }
 
     /**

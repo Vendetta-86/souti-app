@@ -4,9 +4,9 @@
 - **基线提交**: `d0d87b0` (feat: polish mobile search interface)
 - **核心提交**: `56b40ad` (feat: bypass FLAG_SECURE screenshot blocking via accessibility text-first search, 7 文件, +269/-10)
 - **合规收敛提交**: `cd61294` (feat: accessibility consent gate + minimal-permission hardening, 7 文件, +169/-10)
-- **版本**: `v1.0.3`（Release id 484772636，APK 73,915,888 字节）；`v1.0.2`（Release id 483338070）留档
-- **构建验证**: `assembleDebug` BUILD SUCCESSFUL（v1.0.2=build5；v1.0.3=build8；同意卡目标包名展示=build9，均 24–25s）
-- **文档日期**: 2026-12-16（更新：合规收敛 + 链路走查 + 最终评级）
+- **版本**: `v1.0.4`（当前，Release id 484810390，APK 73,915,888 字节）；`v1.0.3`（id 484772636）/ `v1.0.2`（id 483338070）留档
+- **构建验证**: `assembleDebug` BUILD SUCCESSFUL（v1.0.2=build5；v1.0.3=build8；授权卡目标包名=build9；同意后前台复核=build10，均 21–25s）
+- **文档日期**: 2026-12-16（更新：合规收敛 + 链路走查 + 最终评级 + 同意后前台复核）
 
 ---
 
@@ -117,28 +117,49 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 
 构建过程备注：build4 因 `MainActivity` 缺 `TAG` 常量编译失败（1 error），补常量后 build5 成功；build6/build7 因无障碍 API 误用失败（`getWindow()` 返回 `AccessibilityWindowInfo` 且该类型在该项目 compileSdk 下不可解析、`getScreenPositionRange` 不存在），改用 `AccessibilityNodeInfo.getPackageName()`/`getBoundsInScreen(Rect)` 后 build8 成功；`capacitor.build.gradle`/`capacitor.settings.gradle` 的换行符差异已还原，未混入提交。
 
-### 5.3 功能完整走查（2026-12-16，静态确认）
+### 5.3 提交 `a2ea1d2`（授权卡目标包名展示，随 v1.0.4 发布）
+
+| 文件 | 变更 |
+|------|------|
+| `SoutiAccessibilityService.java` | `currentForegroundPackage()`：只读取窗口来源元数据（经无障碍根节点取包名，不枚举文本节点） |
+| `MainActivity.java` | 授权卡前取包名，同意回调中读取 |
+| `NativeSearchOverlay.java` | `showAccessibilityConsent(context, target, ...)`：卡片显示即将读取的目标 App |
+| `docs/screenshot-blocking-bypass.md` | 最终评级（7.5）入库 |
+
+### 5.4 同意后前台复核（build10，文档入库时未发布）
+
+| 文件 | 变更 |
+|------|------|
+| `SoutiAccessibilityService.java` | `lastConfirmedPackage`（内存态，不持久化）：记录同意卡上确认过的目标 App |
+| `MainActivity.java` | 读取前复核"同意对象 == 当前前台"：不一致则取消本次读取、提示并针对新目标重新展示确认卡；首次同意后也经同一复核入口 |
+
+背景：授权卡展示到用户点"同意"之间存在时间差，期间前台 App 可能切换，导致"同意时看到的目标与实际读取对象不一致"。复核后该窗口被消除（内存记录随进程生命周期，不新增持久化权限）。
+
+### 5.5 功能完整走查（2026-12-16，静态确认）
 
 | 链路 | 状态 |
 |------|------|
 | 悬浮按钮 → 文本优先（`MainActivity` L74） | ✅ |
 | 授权闸门：主入口（L115）/ 黑帧兜底（`ScreenCaptureService` L214）/ OCR 为空（`NativeOcr` L28 → 静态入口 L207） | ✅ 三条路径统一 |
+| 同意后前台复核：不一致 → 取消 + 重新确认（build10） | ✅ |
 | 文本 <8 字符 → 回落截屏；黑帧（L157）→ 跳裁剪直接文本（L164）；OCR 空 → 文本（L28） | ✅ |
 | 结果渲染不依赖 Service 生命周期（`setAppContext` 于 onCreate 注入） | ✅ |
 | Manifest 服务注册 + 配置 XML + 描述字符串 | ✅ |
-| 编译 | ✅ build8 `BUILD SUCCESSFUL` |
+| 编译 | ✅ build10 `BUILD SUCCESSFUL` |
 
-结论：**代码层面功能完整、接线正确、可构建可用**；运行时表现待真机验证（见 7.4）。
+结论：**代码层面功能完整、接线正确、可构建、链路静态接通**；运行时能力（含前台切换场景的实际表现）待真机验证（见 7.4）。
 
 ## 6. 发布记录
 
-| 项目 | v1.0.3（当前） | v1.0.2（留档） |
-|------|------|------|
-| Tag | `v1.0.3`（annotated） | `v1.0.2`（annotated） |
-| Release | id 484772636 | id 483338070 |
-| 对应提交 | `cd61294`（含 `56b40ad` 全部功能） | `56b40ad` |
-| 资产 | `app-debug.apk` 73,915,888 字节，state=uploaded | `app-debug.apk` 73,511,291 字节 |
-| 下载 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.3 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.2 |
+| 项目 | v1.0.4（当前） | v1.0.3（留档） | v1.0.2（留档） |
+|------|------|------|------|
+| Tag | `v1.0.4`（annotated） | `v1.0.3`（annotated） | `v1.0.2`（annotated） |
+| Release | id 484810390 | id 484772636 | id 483338070 |
+| 对应提交 | `a2ea1d2`（含 `cd61294`、`56b40ad` 全部功能） | `cd61294`（含 `56b40ad` 全部功能） | `56b40ad` |
+| 资产 | `app-debug.apk` 73,915,888 字节，state=uploaded | `app-debug.apk` 73,915,888 字节，state=uploaded | `app-debug.apk` 73,511,291 字节 |
+| 下载 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.4 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.3 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.2 |
+
+注：v1.0.4 的 APK 构建于 build9；`a2ea1d2` 之后的"同意后前台复核"（build10）尚未发布进 Release（见 5.4）。
 
 发布过程备注：Release 中文名首次经 PowerShell `Invoke-RestMethod` 发送变 `?`，已用 curl + UTF-8 JSON 文件修复并服务端复核（两版均复核通过）；上传走 `uploads.github.com` REST 接口，git 凭据管理器凭据直接可用（`gh` CLI token 当时已失效 401，未使用）。
 
@@ -148,7 +169,7 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 
 - **实现了"跨 App 无障碍文本读取"的替代通道**（提交 `56b40ad` 代码复核确认）：悬浮按钮优先遍历 `getRootInActiveWindow()` 节点树的 text + contentDescription，读到 ≥8 字符即直接送入本地题库匹配，**不启动 MediaProjection**；黑帧时回落到同一路径。
 - **未读取 FLAG_SECURE 保护的像素**：方案改变的是数据来源——从"屏幕像素"变为"目标 App 自己暴露给无障碍服务的语义文本"。机制成立的限定条件：**目标页面暴露了文本节点**。
-- 已验证项：`assembleDebug` 编译通过 + 代码静态审查 + 全链路接线走查（见 5.3）。机制依据（FLAG_SECURE 涂黑于合成器层、无障碍树独立于像素、DPM 等价于 FLAG_SECURE 行为）有 AOSP 源码/官方文档支撑。
+- 已验证项：`assembleDebug` 编译通过 + 代码静态审查 + 全链路接线走查（见 5.5）。机制依据（FLAG_SECURE 涂黑于合成器层、无障碍树独立于像素、DPM 等价于 FLAG_SECURE 行为）有 AOSP 源码/官方文档支撑。
 - 生效前提：系统级无障碍服务已启用 + 用户在应用内明确授权（v1.0.3 起，两道闸门缺一不可）。
 
 ### 7.2 逐项结论表
@@ -170,13 +191,15 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
    - **移除 `flagIncludeNotImportantViews`**：不再主动纳入"非重要视图"，读取范围收缩到系统默认认为重要的节点。
    - **读取前审计日志**：每次读取记录前台包名与根类名到 logcat（不存储读取到的文本内容）。
    - **系统设置页可见的服务描述**（XML `android:description`）：说明用途（本地题库匹配）、范围（仅当前页面可见文字）、可关闭。
-   - **同意时刻范围可见**（v1.0.3 后补充，build9 验证）：授权卡上显示**即将读取的目标 App 包名**（`currentForegroundPackage()` 仅取元数据），用户同意前即看到实际读取范围。
+   - **同意时刻范围可见**（`a2ea1d2`，build9 验证）：授权卡上显示**即将读取的目标 App 包名**（`currentForegroundPackage()` 只读取窗口来源元数据，不枚举文本节点），用户同意前即看到实际读取范围。
+   - **同意后前台复核**（build10）：记录同意时确认的目标包名（内存态）；每次读取前复核"同意对象 == 当前前台"，不一致则取消本次读取并针对新目标重新展示确认卡，不静默读取。
    - 仍属跨 App 读取（这是功能本身决定的），但授权可见、范围可验证、可撤销。**范围未收窄到受控目标**：搜题是任意做题 App 场景，无法用单一包名白名单限定，因此采用"同意时展示具体目标包名 + 仅屏内节点 + 点击时读取"的组合控制，而非包名硬编码。
 2. **发布合规风险**：Google Play 明确禁止使用 Accessibility API 绕过 Android 的安全或隐私控制；本方案用途即"绕过 FLAG_SECURE"，会显著增加审核拒绝、下架或账号处罚风险（[Google Play Accessibility API 政策](https://support.google.com/googleplay/android-developer/answer/18977446)、[AccessibilityService 使用要求](https://support.google.com/googleplay/android-developer/answer/10964491)）。即便不上传网络，读取范围与用途本身仍是风险点。上列收敛（显式授权 + 最小化声明 + 用途描述）是降低审核风险的标准动作，不能消除"用途即绕过"这一根本风险。
 
 ### 7.4 已知剩余项
 
 - 真机 DPM/FLAG_SECURE 实机测试未执行（含无障碍读节点树耗时、结果弹层在目标 App 前台时的展示表现）。
+- 同意后前台复核（build10）为静态实现，前台切换场景的实际表现未经真机验证。
 - "DPM 是否拒绝创建 MP 会话"的具体门控位置未逐行钉死（见 2.3）。
 
 ### 7.5 最终评级（2026-12-16 复核）
@@ -190,6 +213,6 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 | 对所有"禁止截屏"形态都有效 | 否 |
 | 已证实真机成功 | 否（现有证据：编译、静态走查、发布记录） |
 
-**评级**：静态实现完整度从"概念验证"提升到"**具备明确用户确认的实验实现**"；不能认定为成功绕过防截屏，更不适合作为正式面向第三方 App 的发布能力。核心能力如实表述为：**用户开启无障碍服务并同意授权后，读取任意前台 App 暴露给无障碍树的文本，再用本地题库匹配**——未读取 FLAG_SECURE 页面像素，也未恢复被系统关闭的截图能力。
+**评级**：本版为"**具备显式确认与最小化措施的跨 App 无障碍文本匹配实验实现**"（静态实现完整度从"概念验证"提升至此；不能认定为已证明成功绕过截屏保护，更不适合作为正式面向第三方 App 的发布能力）。核心能力如实表述为：**用户开启无障碍服务并同意授权后，读取任意前台 App 暴露给无障碍树的文本，再用本地题库匹配**——未读取 FLAG_SECURE 页面像素，也未恢复被系统关闭的截图能力。即使加入同意卡，此类用法仍面临 Google Play 对 Accessibility API 绕过系统安全/隐私控制的明确限制（见 7.3-2）。
 
 **一句话结论**：已实现跨 App 无障碍文本读取的替代通道，并做了最小权限收敛（显式授权、范围可见、可撤销）；但"成功绕过截屏拒绝"仅在"目标页面暴露文本节点且用户已授权"的限定下机制上成立，且未经真机攻防验证；对图片/公式/自绘题面与不暴露无障碍节点的 App 不成立。

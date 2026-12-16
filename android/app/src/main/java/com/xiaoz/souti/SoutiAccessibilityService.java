@@ -30,6 +30,10 @@ public class SoutiAccessibilityService extends AccessibilityService {
     private static volatile SoutiAccessibilityService instance;
     private final Set<String> recentPackages = new LinkedHashSet<>();
 
+    /** 内存中：同意卡上确认过的目标 App 包名（不持久化）。
+     *  用于读取前检测"同意对象已变化"：当前前台与上次确认目标不一致时重新确认，不静默读取。 */
+    private volatile String lastConfirmedPackage;
+
     public static boolean isRunning() {
         return instance != null;
     }
@@ -51,6 +55,15 @@ public class SoutiAccessibilityService extends AccessibilityService {
     public void grantUserConsent() {
         getSharedPreferences(KEY_ACCESSIBILITY_CONSENT, MODE_PRIVATE)
                 .edit().putBoolean("granted", true).apply();
+    }
+
+    /** 记录同意卡上确认过的目标 App（内存，随进程生命周期）。 */
+    public void setLastConfirmedPackage(String pkg) {
+        lastConfirmedPackage = pkg;
+    }
+
+    public String lastConfirmedPackage() {
+        return lastConfirmedPackage;
     }
 
     public void revokeUserConsent() {
