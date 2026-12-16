@@ -182,8 +182,10 @@ public final class NativeSearchOverlay {
     /**
      * 无障碍读取授权卡：在用户明确同意后才允许读取屏幕文本。
      * 这是独立于系统设置的显式授权闸门，符合最小权限与可撤销原则。
+     *
+     * @param targetPackage 即将读取的前台 App 包名（可为 null：拿不到时不显示具体名称）
      */
-    public static void showAccessibilityConsent(Context context, Runnable onAgree, Runnable onLater) {
+    public static void showAccessibilityConsent(Context context, String targetPackage, Runnable onAgree, Runnable onLater) {
         if (context == null) return;
         if (windowManager == null) windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
         if (windowManager == null) return;
@@ -193,9 +195,12 @@ public final class NativeSearchOverlay {
         root.setPadding(dp(context, 20), dp(context, 16), dp(context, 20), dp(context, 16));
         GradientDrawable bg = new GradientDrawable(); bg.setColor(Color.WHITE); bg.setCornerRadius(dp(context, 16)); root.setBackground(bg);
 
+        String target = (targetPackage == null || targetPackage.isEmpty())
+                ? "当前页面对应的应用"
+                : targetPackage;
         TextView title = text(context, "读取屏幕文字授权", 18, Color.rgb(25, 35, 58));
         TextView desc = text(context,
-                "为了搜题，应用可能需要无障碍服务读取当前页面的可见文字（仅在你在本 App 内主动点击搜题时发生）。\n你可随时在系统设置中关闭，或在这里撤销授权。文本仅用于本地题库匹配。", 13, Color.DKGRAY);
+                "为了搜题，即将读取 " + target + " 当前页面的可见文字（仅在你在本 App 内主动点击搜题时发生）。\n你可随时在系统设置中关闭，或在这里撤销授权。文本仅用于本地题库匹配。", 13, Color.DKGRAY);
         LinearLayout btnRow = new LinearLayout(context);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         btnRow.setGravity(Gravity.CENTER_VERTICAL);

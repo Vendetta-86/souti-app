@@ -131,6 +131,22 @@ public class SoutiAccessibilityService extends AccessibilityService {
         super.onDestroy();
     }
 
+    /** 当前前台窗口的来源包名（仅元数据，不读取文本内容；拿不到返回 null）。 */
+    public String currentForegroundPackage() {
+        try {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null) return null;
+            try {
+                CharSequence pkg = root.getPackageName();
+                return pkg == null ? null : pkg.toString();
+            } finally {
+                try { root.recycle(); } catch (Exception ignored) {}
+            }
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     /**
      * 读取当前前台窗口的可见文本（按节点树顺序，去重）。
      * 注意：必须在无障碍服务已启用时调用，否则返回 null。

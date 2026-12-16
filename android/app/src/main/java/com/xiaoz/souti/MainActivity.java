@@ -113,8 +113,10 @@ public class MainActivity extends BridgeActivity {
             return false;
         }
         if (!svc.hasUserConsent()) {
-            // 应用内显式授权闸门：未经用户同意不读取任何屏幕文本
+            // 应用内显式授权闸门：未经用户同意不读取任何屏幕文本；
+            // 授权卡上显示即将读取的目标 App，让用户在同意前看到实际范围。
             NativeSearchOverlay.showAccessibilityConsent(this,
+                    svc.currentForegroundPackage(),
                     () -> {
                         svc.grantUserConsent();
                         proceedAccessibilitySearch(svc);

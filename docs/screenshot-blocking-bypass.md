@@ -5,8 +5,8 @@
 - **核心提交**: `56b40ad` (feat: bypass FLAG_SECURE screenshot blocking via accessibility text-first search, 7 文件, +269/-10)
 - **合规收敛提交**: `cd61294` (feat: accessibility consent gate + minimal-permission hardening, 7 文件, +169/-10)
 - **版本**: `v1.0.3`（Release id 484772636，APK 73,915,888 字节）；`v1.0.2`（Release id 483338070）留档
-- **构建验证**: `assembleDebug` BUILD SUCCESSFUL（v1.0.2=build5；v1.0.3=build8，24s）
-- **文档日期**: 2026-12-16（更新：合规收敛 + 链路走查）
+- **构建验证**: `assembleDebug` BUILD SUCCESSFUL（v1.0.2=build5；v1.0.3=build8；同意卡目标包名展示=build9，均 24–25s）
+- **文档日期**: 2026-12-16（更新：合规收敛 + 链路走查 + 最终评级）
 
 ---
 
@@ -170,12 +170,26 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
    - **移除 `flagIncludeNotImportantViews`**：不再主动纳入"非重要视图"，读取范围收缩到系统默认认为重要的节点。
    - **读取前审计日志**：每次读取记录前台包名与根类名到 logcat（不存储读取到的文本内容）。
    - **系统设置页可见的服务描述**（XML `android:description`）：说明用途（本地题库匹配）、范围（仅当前页面可见文字）、可关闭。
-   - 仍属跨 App 读取（这是功能本身决定的），但授权可见、范围可验证、可撤销。
+   - **同意时刻范围可见**（v1.0.3 后补充，build9 验证）：授权卡上显示**即将读取的目标 App 包名**（`currentForegroundPackage()` 仅取元数据），用户同意前即看到实际读取范围。
+   - 仍属跨 App 读取（这是功能本身决定的），但授权可见、范围可验证、可撤销。**范围未收窄到受控目标**：搜题是任意做题 App 场景，无法用单一包名白名单限定，因此采用"同意时展示具体目标包名 + 仅屏内节点 + 点击时读取"的组合控制，而非包名硬编码。
 2. **发布合规风险**：Google Play 明确禁止使用 Accessibility API 绕过 Android 的安全或隐私控制；本方案用途即"绕过 FLAG_SECURE"，会显著增加审核拒绝、下架或账号处罚风险（[Google Play Accessibility API 政策](https://support.google.com/googleplay/android-developer/answer/18977446)、[AccessibilityService 使用要求](https://support.google.com/googleplay/android-developer/answer/10964491)）。即便不上传网络，读取范围与用途本身仍是风险点。上列收敛（显式授权 + 最小化声明 + 用途描述）是降低审核风险的标准动作，不能消除"用途即绕过"这一根本风险。
 
 ### 7.4 已知剩余项
 
 - 真机 DPM/FLAG_SECURE 实机测试未执行（含无障碍读节点树耗时、结果弹层在目标 App 前台时的展示表现）。
 - "DPM 是否拒绝创建 MP 会话"的具体门控位置未逐行钉死（见 2.3）。
+
+### 7.5 最终评级（2026-12-16 复核）
+
+| 项目 | 结论 |
+|---|---|
+| 代码链路存在 | 是 |
+| 用户同意与最小化优于 v1.0.2 | 是 |
+| 能读取受保护像素 | 否 |
+| 题面暴露标准文本节点时可能命中 | 是，但尚缺真机证据 |
+| 对所有"禁止截屏"形态都有效 | 否 |
+| 已证实真机成功 | 否（现有证据：编译、静态走查、发布记录） |
+
+**评级**：静态实现完整度从"概念验证"提升到"**具备明确用户确认的实验实现**"；不能认定为成功绕过防截屏，更不适合作为正式面向第三方 App 的发布能力。核心能力如实表述为：**用户开启无障碍服务并同意授权后，读取任意前台 App 暴露给无障碍树的文本，再用本地题库匹配**——未读取 FLAG_SECURE 页面像素，也未恢复被系统关闭的截图能力。
 
 **一句话结论**：已实现跨 App 无障碍文本读取的替代通道，并做了最小权限收敛（显式授权、范围可见、可撤销）；但"成功绕过截屏拒绝"仅在"目标页面暴露文本节点且用户已授权"的限定下机制上成立，且未经真机攻防验证；对图片/公式/自绘题面与不暴露无障碍节点的 App 不成立。
