@@ -4,7 +4,7 @@
 - **基线提交**: `d0d87b0` (feat: polish mobile search interface)
 - **核心提交**: `56b40ad` (feat: bypass FLAG_SECURE screenshot blocking via accessibility text-first search, 7 文件, +269/-10)
 - **合规收敛提交**: `cd61294` (feat: accessibility consent gate + minimal-permission hardening, 7 文件, +169/-10)
-- **版本**: `v1.0.6`（当前，tag 指向读取入口统一提交，Release id 于发布后当日同步提交补入，APK 73,915,888 字节/build11）；`v1.0.5`（id 484883771）/ `v1.0.4`（id 484810390）/ `v1.0.3`（id 484772636）/ `v1.0.2`（id 483338070）留档
+- **版本**: `v1.0.6`（当前，Release id 486134597，APK 73,915,888 字节/build11）；`v1.0.5`（id 484883771）/ `v1.0.4`（id 484810390）/ `v1.0.3`（id 484772636）/ `v1.0.2`（id 483338070）留档
 - **构建验证**: `assembleDebug` BUILD SUCCESSFUL（v1.0.2=build5；v1.0.3=build8；授权卡目标包名=build9；同意后前台复核=build10；读取入口统一=build11，均 21–28s）
 - **文档日期**: 2026-12-17（更新：合规收敛 + 链路走查 + 最终评级 + 同意后目标复核 + 读取入口统一）
 
@@ -165,12 +165,12 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 | 项目 | v1.0.6（当前） | v1.0.5（留档） | v1.0.4（留档） | v1.0.3（留档） | v1.0.2（留档） |
 |------|------|------|------|------|------|
 | Tag | `v1.0.6`（annotated） | `v1.0.5`（annotated） | `v1.0.4`（annotated） | `v1.0.3`（annotated） | `v1.0.2`（annotated） |
-| Release | id 于发布后当日同步提交补入 | id 484883771 | id 484810390 | id 484772636 | id 483338070 |
-| 对应提交 | `215f300`（含 `f48d09a`、`a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `f48d09a`（含 `a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `a2ea1d2`（含 `cd61294`、`56b40ad` 全部功能） | `cd61294`（含 `56b40ad` 全部功能） | `56b40ad` |
-| 资产 | `app-debug.apk` 73,915,888 字节（build11） | `app-debug.apk` 73,915,888 字节，state=uploaded（build10） | `app-debug.apk` 73,915,888 字节，state=uploaded（build9） | `app-debug.apk` 73,915,888 字节，state=uploaded | `app-debug.apk` 73,511,291 字节 |
+| Release | id 486134597 | id 484883771 | id 484810390 | id 484772636 | id 483338070 |
+| 对应提交 | `90dc29f`（含 `215f300`、`f48d09a`、`a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `f48d09a`（含 `a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `a2ea1d2`（含 `cd61294`、`56b40ad` 全部功能） | `cd61294`（含 `56b40ad` 全部功能） | `56b40ad` |
+| 资产 | `app-debug.apk` 73,915,888 字节，state=uploaded（build11） | `app-debug.apk` 73,915,888 字节，state=uploaded（build10） | `app-debug.apk` 73,915,888 字节，state=uploaded（build9） | `app-debug.apk` 73,915,888 字节，state=uploaded | `app-debug.apk` 73,511,291 字节 |
 | 下载 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.6 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.5 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.4 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.3 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.2 |
 
-注：本版（v1.0.6）的 Release id 与资产 state 于发布后当日同步提交补入（与前几版同规则）。
+注：Release id 与资产 state 均经发布后当日同步提交核对并补入；各版 APK 构建号见上表（v1.0.6=build11、v1.0.5=build10、v1.0.4=build9、v1.0.3=build8、v1.0.2=build5）。
 
 发布过程备注：Release 中文名首次经 PowerShell `Invoke-RestMethod` 发送变 `?`，已用 curl + UTF-8 JSON 文件修复并服务端复核（两版均复核通过）；上传走 `uploads.github.com` REST 接口，git 凭据管理器凭据直接可用（`gh` CLI token 当时已失效 401，未使用）。
 
