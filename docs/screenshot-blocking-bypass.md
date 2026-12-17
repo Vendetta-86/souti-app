@@ -4,8 +4,8 @@
 - **基线提交**: `d0d87b0` (feat: polish mobile search interface)
 - **核心提交**: `56b40ad` (feat: bypass FLAG_SECURE screenshot blocking via accessibility text-first search, 7 文件, +269/-10)
 - **合规收敛提交**: `cd61294` (feat: accessibility consent gate + minimal-permission hardening, 7 文件, +169/-10)
-- **版本**: `v1.0.6`（当前，Release id 486134597，APK 73,915,888 字节/build11）；`v1.0.5`（id 484883771）/ `v1.0.4`（id 484810390）/ `v1.0.3`（id 484772636）/ `v1.0.2`（id 483338070）留档
-- **构建验证**: `assembleDebug` BUILD SUCCESSFUL（v1.0.2=build5；v1.0.3=build8；授权卡目标包名=build9；同意后前台复核=build10；读取入口统一=build11，均 21–28s）
+- **版本**: `v1.0.7`（当前，Release id 486203495，APK 73,915,888 字节/build12）；`v1.0.6`（id 486134597）/ `v1.0.5`（id 484883771）/ `v1.0.4`（id 484810390）/ `v1.0.3`（id 484772636）/ `v1.0.2`（id 483338070）留档
+- **构建验证**: `assembleDebug` BUILD SUCCESSFUL（v1.0.2=build5；v1.0.3=build8；授权卡目标包名=build9；同意后前台复核=build10；读取入口统一=build11；文案修正=build12，均 21–28s）
 - **文档日期**: 2026-12-17（更新：合规收敛 + 链路走查 + 最终评级 + 同意后目标复核 + 读取入口统一）
 
 ---
@@ -160,17 +160,23 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 
 背景（2026-12-17 复核发现）：build10 的目标核对存在两处遗漏——① 兜底路径只查持久授权、不核对目标；② 主入口"先查包名、再另取根节点读取"两次获取之间仍可能被窗口切换。build11 将三道检查（授权/来源/目标）与遍历合并到同一根节点上，并统一三条读取路径的入口；身份无法确认（实际根节点拿不到包名）时停止**文字**读取（主入口随后自动回落截图识别，提示文案如实为"已停止文字读取，改用截图识别"；兜底路径则提示重试/回目标页）。
 
+### 5.7 身份无法确认时的文案修正（`17fd14c`，build12，随 v1.0.7 发布）
+
+- 主入口 `identity_unconfirmed` 分支返回 `false` 后会回落截图识别，故"已停止读取"易被误读为整个操作结束；改为"已停止文字读取，改用截图识别"
+- 兜底路径同分支文案同步改准确（该路径已是最后通道，停止即本次结束）
+- README 与 bypass 文档同步该行为描述
+
 ## 6. 发布记录
 
-| 项目 | v1.0.6（当前） | v1.0.5（留档） | v1.0.4（留档） | v1.0.3（留档） | v1.0.2（留档） |
-|------|------|------|------|------|------|
-| Tag | `v1.0.6`（annotated） | `v1.0.5`（annotated） | `v1.0.4`（annotated） | `v1.0.3`（annotated） | `v1.0.2`（annotated） |
-| Release | id 486134597 | id 484883771 | id 484810390 | id 484772636 | id 483338070 |
-| 对应提交 | `90dc29f`（含 `215f300`、`f48d09a`、`a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `f48d09a`（含 `a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `a2ea1d2`（含 `cd61294`、`56b40ad` 全部功能） | `cd61294`（含 `56b40ad` 全部功能） | `56b40ad` |
-| 资产 | `app-debug.apk` 73,915,888 字节，state=uploaded（build11） | `app-debug.apk` 73,915,888 字节，state=uploaded（build10） | `app-debug.apk` 73,915,888 字节，state=uploaded（build9） | `app-debug.apk` 73,915,888 字节，state=uploaded | `app-debug.apk` 73,511,291 字节 |
-| 下载 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.6 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.5 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.4 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.3 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.2 |
+| 项目 | v1.0.7（当前） | v1.0.6（留档） | v1.0.5（留档） | v1.0.4（留档） | v1.0.3（留档） | v1.0.2（留档） |
+|------|------|------|------|------|------|------|
+| Tag | `v1.0.7`（annotated） | `v1.0.6`（annotated） | `v1.0.5`（annotated） | `v1.0.4`（annotated） | `v1.0.3`（annotated） | `v1.0.2`（annotated） |
+| Release | id 486203495 | id 486134597 | id 484883771 | id 484810390 | id 484772636 | id 483338070 |
+| 对应提交 | `17fd14c`（含 `90dc29f`、`215f300` 全部功能） | `90dc29f`（含 `215f300`、`f48d09a`、`a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `f48d09a`（含 `a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `a2ea1d2`（含 `cd61294`、`56b40ad` 全部功能） | `cd61294`（含 `56b40ad` 全部功能） | `56b40ad` |
+| 资产 | `app-debug.apk` 73,915,888 字节，state=uploaded（build12） | `app-debug.apk` 73,915,888 字节，state=uploaded（build11） | `app-debug.apk` 73,915,888 字节，state=uploaded（build10） | `app-debug.apk` 73,915,888 字节，state=uploaded（build9） | `app-debug.apk` 73,915,888 字节，state=uploaded | `app-debug.apk` 73,511,291 字节 |
+| 下载 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.7 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.6 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.5 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.4 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.3 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.2 |
 
-注：Release id 与资产 state 均经发布后当日同步提交核对并补入；各版 APK 构建号见上表（v1.0.6=build11、v1.0.5=build10、v1.0.4=build9、v1.0.3=build8、v1.0.2=build5）。
+注：Release id 与资产 state 均经发布后当日同步提交核对并补入；各版 APK 构建号见上表（v1.0.7=build12、v1.0.6=build11、v1.0.5=build10、v1.0.4=build9、v1.0.3=build8、v1.0.2=build5）。
 
 发布过程备注：Release 中文名首次经 PowerShell `Invoke-RestMethod` 发送变 `?`，已用 curl + UTF-8 JSON 文件修复并服务端复核（两版均复核通过）；上传走 `uploads.github.com` REST 接口，git 凭据管理器凭据直接可用（`gh` CLI token 当时已失效 401，未使用）。
 
