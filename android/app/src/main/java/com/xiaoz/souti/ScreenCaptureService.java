@@ -233,7 +233,7 @@ public class ScreenCaptureService extends Service {
                         "前台应用已切换，已取消本次读取（目标：" + r.expectedPackage + "，当前：" + r.actualPackage + "）");
                 return;
             case SoutiAccessibilityService.ReadResult.REASON_IDENTITY_UNCONFIRMED:
-                NativeSearchOverlay.showError("无法确认当前页面的来源应用，已停止读取；请回到目标页面重试");
+                NativeSearchOverlay.showError("无法确认当前页面的来源应用，已停止文字读取，请回到目标页面再点悬浮按钮");
                 return;
             default:
                 NativeSearchOverlay.showError("无障碍读取暂不可用，请重试或回到目标页面再点悬浮按钮");

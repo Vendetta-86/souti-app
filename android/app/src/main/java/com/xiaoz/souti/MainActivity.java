@@ -134,10 +134,11 @@ public class MainActivity extends BridgeActivity {
                 showConsentForTarget(svc, r.actualPackage);
                 return true; // 等待重新确认
             case SoutiAccessibilityService.ReadResult.REASON_IDENTITY_UNCONFIRMED:
-                NativeSearchOverlay.showError("无法确认当前页面的来源应用，已停止读取；请回到目标页面重试");
+                // 返回 false 会触发截屏回落：文字通道停止不等于整个操作结束，文案如实说明
+                NativeSearchOverlay.showError("无法确认当前页面的来源应用，已停止文字读取，改用截图识别");
                 return false;
             default:
-                NativeSearchOverlay.showError("无障碍读取暂不可用，请重试或回到目标页面再点悬浮按钮");
+                NativeSearchOverlay.showError("无障碍读取暂不可用，已停止文字读取，改用截图识别");
                 return false;
         }
     }
