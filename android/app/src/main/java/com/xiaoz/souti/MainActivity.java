@@ -72,12 +72,7 @@ public class MainActivity extends BridgeActivity {
             // 文本优先：无障碍读题不走 MediaProjection，不受 FLAG_SECURE/DPM 禁截屏影响；
             // 读不到足够文字再回落到截屏像素流（已授权则免弹窗直接取帧）。
             if (!tryAccessibilitySearch()) {
-                // 已取得的 MediaProjection 在本次 App 会话内持续保留；后续点击无需重复授权。
-                if (ScreenCaptureService.isRunning()) {
-                    ScreenCaptureService.requestCapture(this);
-                } else {
-                    CaptureActivity.start(this);
-                }
+                fallbackToCapture();
             }
         });
 
@@ -99,10 +94,11 @@ public class MainActivity extends BridgeActivity {
 
     /**
      * 文本优先搜题：用无障碍服务读取前台题干，不经过 MediaProjection 截屏链路。
-     * 读取前需满足两道闸门：系统级无障碍服务已启用 + 用户在应用内明确授权。
+     * 统一读取入口：授权闸门与"同意对象 == 实际根节点"核对都在服务内
+     * **实际准备遍历的同一根节点**上进行，消除检查与读取之间的窗口切换竞态。
      *
      * @return true 表示本条通道已处理（文本已送入匹配，或正在等待用户操作授权卡）；
-     *         false 表示无障碍通道不可用，需回落截屏流。
+     *         false 表示无障碍通道不可用/未读到足够文字，需回落截屏流。
      */
     private boolean tryAccessibilitySearch() {
         SoutiAccessibilityService svc = SoutiAccessibilityService.current();
@@ -112,63 +108,66 @@ public class MainActivity extends BridgeActivity {
                     "提示：到 设置→无障碍 启用「本地搜题」后，可读取禁止截屏页面的文字（需同意授权）");
             return false;
         }
-        if (!svc.hasUserConsent()) {
-            // 应用内显式授权闸门（默认拒绝、可撤销）：未经用户同意不读取任何屏幕文本；
-            // 授权卡上显示即将读取的目标 App，让用户在同意前看到实际范围。
-            showConsentForTarget(svc);
-            return true; // 等待用户操作，本点击不再回落截屏，避免双弹窗
+        SoutiAccessibilityService.ReadResult r = svc.readActiveWindowTextChecked();
+        switch (r.reason) {
+            case SoutiAccessibilityService.ReadResult.REASON_OK:
+                if (r.text.trim().length() < 8) {
+                    // 文字太少：题目可能是图片/公式，或目标 App 不暴露文本节点，走像素流。
+                    NativeSearchOverlay.showStatus(this, "文字读取不足，改用截图识别…");
+                    return false;
+                }
+                Log.i(TAG, "MainActivity: accessibility text first, " + r.text.length() + " chars");
+                NativeSearchOverlay.showStatus(this, "已读取 " + r.text.length() + " 字，正在匹配本地题库…");
+                searchTextFromOverlay(r.text);
+                return true;
+            case SoutiAccessibilityService.ReadResult.REASON_NO_CONSENT:
+                // 应用内显式授权闸门：未经用户同意不读取任何屏幕文本；
+                // 授权卡上显示即将读取的目标 App，让用户在同意前看到实际范围。
+                showConsentForTarget(svc, r.actualPackage);
+                return true; // 等待用户操作，本点击不再回落截屏，避免双弹窗
+            case SoutiAccessibilityService.ReadResult.REASON_TARGET_CHANGED:
+                // 同意时确认的目标与实际准备读取的窗口不一致：取消本次读取，
+                // 针对当前目标重新确认，不静默读取。
+                Log.w(TAG, "MainActivity: target changed (confirmed=" + r.expectedPackage
+                        + ", actual=" + r.actualPackage + "); re-confirming");
+                NativeSearchOverlay.showStatus(this, "前台应用已切换，已取消本次读取，请重新确认目标应用");
+                showConsentForTarget(svc, r.actualPackage);
+                return true; // 等待重新确认
+            case SoutiAccessibilityService.ReadResult.REASON_IDENTITY_UNCONFIRMED:
+                NativeSearchOverlay.showError("无法确认当前页面的来源应用，已停止读取；请回到目标页面重试");
+                return false;
+            default:
+                NativeSearchOverlay.showError("无障碍读取暂不可用，请重试或回到目标页面再点悬浮按钮");
+                return false;
         }
-        // 已通过授权闸门，但读取前仍须核对"同意对象 == 当前前台"：
-        // 卡片展示到点"同意"之间存在时间差，期间前台 App 可能切换；
-        // 若同意时看到的目标与实际读取对象不一致，则取消本次读取并重新确认，不静默读取。
-        String expected = svc.lastConfirmedPackage();
-        String now = svc.currentForegroundPackage();
-        boolean mismatch = (expected == null) != (now == null)
-                || (expected != null && !expected.equals(now));
-        if (mismatch) {
-            Log.w(TAG, "MainActivity: foreground app changed after consent (expected="
-                    + expected + ", now=" + now + "); re-confirming");
-            NativeSearchOverlay.showStatus(this, "前台应用已切换，已取消本次读取，请重新确认目标应用");
-            showConsentForTarget(svc);
-            return true; // 等待重新确认，本点击不回落截屏、不读取
-        }
-        return proceedAccessibilitySearch(svc);
     }
 
     /**
-     * 展示授权卡：卡片显示当前前台 App（即即将读取的对象）。
-     * 用户点"同意"后记录确认对象；随后 tryAccessibilitySearch 的复核通过才读取。
-     * 若期间前台 App 切换，卡片会针对新目标重新展示，
-     * 避免"同意了 App A、实际读取 App B"。
+     * 展示授权卡：卡片显示当前目标 App（即即将读取的对象）。
+     * 用户点"同意"后持久化确认对象（仅包名元数据）；随后统一读取入口
+     * 会在实际根节点上复核"确认对象 == 当前前台"，一致才读取。
      */
-    private void showConsentForTarget(SoutiAccessibilityService svc) {
-        final String target = svc.currentForegroundPackage();
+    private void showConsentForTarget(SoutiAccessibilityService svc, String target) {
         NativeSearchOverlay.showAccessibilityConsent(this, target,
                 () -> {
                     svc.grantUserConsent();
                     svc.setLastConfirmedPackage(target);
-                    tryAccessibilitySearch();
+                    // 不忽略返回值：若读取文本不足（图片题等），继续截屏回落，
+                    // 避免"同意后没反应"。
+                    if (!tryAccessibilitySearch()) {
+                        fallbackToCapture();
+                    }
                 },
                 null);
     }
 
-    /**
-     * 已授权后的实际读取与匹配。读不到足够文字则回落截屏流。
-     */
-    private boolean proceedAccessibilitySearch(SoutiAccessibilityService svc) {
-        String text = svc.readActiveWindowText();
-        if (text == null) {
-            return false;
+    /** 回落截屏流：已取得的 MediaProjection 会话内持续保留，后续点击免重复授权。 */
+    private void fallbackToCapture() {
+        if (ScreenCaptureService.isRunning()) {
+            ScreenCaptureService.requestCapture(this);
+        } else {
+            CaptureActivity.start(this);
         }
-        String clean = text.trim();
-        if (clean.length() < 8) {
-            // 文字太少：题目可能是图片/公式，或目标 App 不暴露文本节点，走像素流。
-            return false;
-        }
-        Log.i(TAG, "MainActivity: accessibility text first, " + clean.length() + " chars");
-        NativeSearchOverlay.showStatus(this, "已读取 " + clean.length() + " 字，正在匹配本地题库…");
-        searchTextFromOverlay(clean);
-        return true;
     }
 
     private void requestFloatingPermission() {

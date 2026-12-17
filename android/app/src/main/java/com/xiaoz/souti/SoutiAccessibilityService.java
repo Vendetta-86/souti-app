@@ -27,12 +27,21 @@ import java.util.Set;
 public class SoutiAccessibilityService extends AccessibilityService {
     private static final String TAG = "SoutiCapture";
     private static final String KEY_ACCESSIBILITY_CONSENT = "accessibility_consent_v1";
+    private static final String KEY_CONFIRMED_PACKAGE = "confirmed_package_v1";
     private static volatile SoutiAccessibilityService instance;
     private final Set<String> recentPackages = new LinkedHashSet<>();
 
-    /** 内存中：同意卡上确认过的目标 App 包名（不持久化）。
-     *  用于读取前检测"同意对象已变化"：当前前台与上次确认目标不一致时重新确认，不静默读取。 */
-    private volatile String lastConfirmedPackage;
+    /** 同意卡上确认过的目标 App 包名（持久化元数据，不存任何读取文本）。
+     *  用于读取前检测"同意对象已变化"：实际根节点与确认目标不一致时重新确认，不静默读取。 */
+    public void setLastConfirmedPackage(String pkg) {
+        getSharedPreferences(KEY_ACCESSIBILITY_CONSENT, MODE_PRIVATE)
+                .edit().putString(KEY_CONFIRMED_PACKAGE, pkg).apply();
+    }
+
+    public String lastConfirmedPackage() {
+        return getSharedPreferences(KEY_ACCESSIBILITY_CONSENT, MODE_PRIVATE)
+                .getString(KEY_CONFIRMED_PACKAGE, null);
+    }
 
     public static boolean isRunning() {
         return instance != null;
@@ -55,15 +64,6 @@ public class SoutiAccessibilityService extends AccessibilityService {
     public void grantUserConsent() {
         getSharedPreferences(KEY_ACCESSIBILITY_CONSENT, MODE_PRIVATE)
                 .edit().putBoolean("granted", true).apply();
-    }
-
-    /** 记录同意卡上确认过的目标 App（内存，随进程生命周期）。 */
-    public void setLastConfirmedPackage(String pkg) {
-        lastConfirmedPackage = pkg;
-    }
-
-    public String lastConfirmedPackage() {
-        return lastConfirmedPackage;
     }
 
     public void revokeUserConsent() {
@@ -162,16 +162,59 @@ public class SoutiAccessibilityService extends AccessibilityService {
 
     /**
      * 读取当前前台窗口的可见文本（按节点树顺序，去重）。
-     * 注意：必须在无障碍服务已启用时调用，否则返回 null。
+     * 授权与目标核对在**实际准备遍历的同一根节点**上进行：
+     * 先取 root，在该 root 上核对授权与"同意时确认的目标包名"，通过后才遍历它。
+     * 这样"核对后窗口切换"的竞态在该检查层面闭合——核对与遍历的是同一个节点对象。
+     * 必须在无障碍服务已启用时调用。
      */
-    public String readActiveWindowText() {
+    public ReadResult readActiveWindowTextChecked() {
+        AccessibilityNodeInfo root = null;
+        boolean traversed = false;
         try {
-            AccessibilityNodeInfo root = getRootInActiveWindow();
+            root = getRootInActiveWindow();
             if (root == null) {
-                Log.w(TAG, "readActiveWindowText: root is null");
-                return null;
+                Log.w(TAG, "readActiveWindowTextChecked: root is null");
+                return ReadResult.rootUnavailable();
+            }
+            String actualPkg = null;
+            CharSequence p = root.getPackageName();
+            if (p != null) actualPkg = p.toString();
+            // 闸门与目标核对：基于将实际遍历的 root 本身
+            if (!hasUserConsent()) {
+                return ReadResult.noConsent(actualPkg);
+            }
+            if (actualPkg == null) {
+                // 实际根节点来源无法确认：停止读取（不猜测）
+                Log.w(TAG, "readActiveWindowTextChecked: cannot confirm window source; refusing");
+                return ReadResult.identityUnconfirmed();
+            }
+            String expected = lastConfirmedPackage();
+            if (expected == null || !expected.equals(actualPkg)) {
+                Log.w(TAG, "readActiveWindowTextChecked: target not confirmed for current window (confirmed="
+                        + expected + ", actual=" + actualPkg + "); refusing");
+                return ReadResult.targetChanged(expected, actualPkg);
             }
             logActiveWindowSource(root);
+            traversed = true; // 生命周期移交下方遍历（遍历会 recycle 到 root 为止）
+            String text = traverseActiveWindowText(root);
+            if (text == null || text.isEmpty()) {
+                return ReadResult.empty(actualPkg);
+            }
+            Log.i(TAG, "readActiveWindowTextChecked: " + text.length() + " chars from active window");
+            return ReadResult.ok(actualPkg, text);
+        } catch (Exception e) {
+            Log.e(TAG, "readActiveWindowTextChecked failed", e);
+            return ReadResult.readFailed();
+        } finally {
+            if (!traversed && root != null) {
+                try { root.recycle(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    /** 纯遍历：收集 root 子树的可见文本（调用方保证 root 生命周期）。 */
+    private String traverseActiveWindowText(AccessibilityNodeInfo root) {
+        try {
             List<AccessibilityNodeInfo> toVisit = new ArrayList<>();
             toVisit.add(root);
             StringBuilder text = new StringBuilder();
@@ -202,7 +245,7 @@ public class SoutiAccessibilityService extends AccessibilityService {
                         }
                     }
                 } catch (Exception e) {
-                    Log.w(TAG, "readActiveWindowText: node read error", e);
+                    Log.w(TAG, "traverseActiveWindowText: node read error", e);
                 }
                 // 子节点先取出再倒序压栈，保证近似文档序
                 int count = node.getChildCount();
@@ -214,12 +257,64 @@ public class SoutiAccessibilityService extends AccessibilityService {
                 for (int i = children.size() - 1; i >= 0; i--) toVisit.add(children.get(i));
                 try { node.recycle(); } catch (Exception ignored) {}
             }
-            String result = text.toString().trim();
-            Log.i(TAG, "readActiveWindowText: " + result.length() + " chars from active window");
-            return result.isEmpty() ? null : result;
+            return text.toString().trim();
         } catch (Exception e) {
-            Log.e(TAG, "readActiveWindowText failed", e);
-            return null;
+            Log.e(TAG, "traverseActiveWindowText failed", e);
+            throw new RuntimeException(e);
+        }
+    }
+
+    /**
+     * 单次无障碍文本读取的结构化结果。
+     * 检查（授权/目标）与读取发生在同一根节点上；
+     * 失败时 reason 指明是哪道闸门拦截，调用方据此提示或回落。
+     */
+    public static final class ReadResult {
+        public static final String REASON_OK = "ok";
+        public static final String REASON_EMPTY = "empty";
+        public static final String REASON_NO_CONSENT = "no_consent";
+        public static final String REASON_TARGET_CHANGED = "target_changed";
+        public static final String REASON_IDENTITY_UNCONFIRMED = "identity_unconfirmed";
+        public static final String REASON_ROOT_UNAVAILABLE = "root_unavailable";
+        public static final String REASON_READ_FAILED = "read_failed";
+
+        /** 拦截/成功原因（见 REASON_* 常量）。 */
+        public final String reason;
+        /** 读取到的文本（仅 reason=ok 时非 null）。 */
+        public final String text;
+        /** 实际读取的根节点包名（尽力获取）。 */
+        public final String actualPackage;
+        /** 同意时确认的目标包名（仅 target_changed 时有值）。 */
+        public final String expectedPackage;
+
+        private ReadResult(String reason, String text, String actualPackage, String expectedPackage) {
+            this.reason = reason;
+            this.text = text;
+            this.actualPackage = actualPackage;
+            this.expectedPackage = expectedPackage;
+        }
+
+        public boolean isOk() { return REASON_OK.equals(reason); }
+        static ReadResult ok(String actualPkg, String text) {
+            return new ReadResult(REASON_OK, text, actualPkg, null);
+        }
+        static ReadResult empty(String actualPkg) {
+            return new ReadResult(REASON_EMPTY, null, actualPkg, null);
+        }
+        static ReadResult noConsent(String actualPkg) {
+            return new ReadResult(REASON_NO_CONSENT, null, actualPkg, null);
+        }
+        static ReadResult targetChanged(String expected, String actualPkg) {
+            return new ReadResult(REASON_TARGET_CHANGED, null, actualPkg, expected);
+        }
+        static ReadResult identityUnconfirmed() {
+            return new ReadResult(REASON_IDENTITY_UNCONFIRMED, null, null, null);
+        }
+        static ReadResult rootUnavailable() {
+            return new ReadResult(REASON_ROOT_UNAVAILABLE, null, null, null);
+        }
+        static ReadResult readFailed() {
+            return new ReadResult(REASON_READ_FAILED, null, null, null);
         }
     }
 }

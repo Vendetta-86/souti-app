@@ -161,7 +161,7 @@ public class ScreenCaptureService extends Service {
                 Log.i(TAG, "ScreenCaptureService: frame is black (FLAG_SECURE), falling back to accessibility text");
                 NativeSearchOverlay.showStatus(this, "截屏被目标 App 拦截，正在用无障碍方式读取文字…");
                 try { bitmap.recycle(); } catch (Exception ignored) {}
-                readActiveWindowText();
+                readActiveWindowText(this);
                 return;
             }
             Log.i(TAG, "ScreenCaptureService: frame ready for native crop overlay");
@@ -203,28 +203,41 @@ public class ScreenCaptureService extends Service {
      * 通过无障碍服务读取前台 App 的可见文本，走已有的纯文本→本地题库匹配通道。
      * 若用户还没在系统设置里启用无障碍服务，给出可操作的提示。
      * 供黑帧检测和 OCR 为空两种场景复用。
+     *
+     * 目标约束与主入口统一：实际根节点上核对"同意对象 == 当前前台"，
+     * 不一致或来源无法确认时停止本次读取，不静默继续。
      */
-    public static void readActiveWindowText() {
+    public static void readActiveWindowText(Context context) {
         SoutiAccessibilityService svc = SoutiAccessibilityService.current();
         if (svc == null) {
             NativeSearchOverlay.showError(
                     "无障碍读取未启用：请前往 设置 → 无障碍 → 已下载的应用，启用「本地搜题」后重试");
             return;
         }
-        if (!svc.hasUserConsent()) {
-            // 与主入口同一道闸门：用户未明确同意时不读取屏幕文本
-            NativeSearchOverlay.showError(
-                    "尚未授权读取屏幕文字：点悬浮搜索后会弹出授权卡，同意后即可使用");
-            return;
+        SoutiAccessibilityService.ReadResult r = svc.readActiveWindowTextChecked();
+        switch (r.reason) {
+            case SoutiAccessibilityService.ReadResult.REASON_OK:
+                Log.i(TAG, "ScreenCaptureService: accessibility text ready " + r.text.length() + " chars");
+                MainActivity.searchTextFromOverlay(r.text);
+                return;
+            case SoutiAccessibilityService.ReadResult.REASON_EMPTY:
+                NativeSearchOverlay.showError("无障碍方式未读取到足够文字，请重试或回到目标页面再点悬浮按钮");
+                return;
+            case SoutiAccessibilityService.ReadResult.REASON_NO_CONSENT:
+                // 与主入口同一道闸门：用户未明确同意时不读取屏幕文本
+                NativeSearchOverlay.showError(
+                        "尚未授权读取屏幕文字：点悬浮搜索后会弹出授权卡，同意后即可使用");
+                return;
+            case SoutiAccessibilityService.ReadResult.REASON_TARGET_CHANGED:
+                NativeSearchOverlay.showStatus(context,
+                        "前台应用已切换，已取消本次读取（目标：" + r.expectedPackage + "，当前：" + r.actualPackage + "）");
+                return;
+            case SoutiAccessibilityService.ReadResult.REASON_IDENTITY_UNCONFIRMED:
+                NativeSearchOverlay.showError("无法确认当前页面的来源应用，已停止读取；请回到目标页面重试");
+                return;
+            default:
+                NativeSearchOverlay.showError("无障碍读取暂不可用，请重试或回到目标页面再点悬浮按钮");
         }
-        String text = svc.readActiveWindowText();
-        if (text == null || text.trim().length() < 8) {
-            NativeSearchOverlay.showError("无障碍方式未读取到足够文字，请重试或回到目标页面再点悬浮按钮");
-            return;
-        }
-        Log.i(TAG, "ScreenCaptureService: accessibility text ready " + text.length() + " chars");
-        // 复用 NativeOcr 完成后的同一条链路：纯文本交给 WebView 做本地题库匹配
-        MainActivity.searchTextFromOverlay(text);
     }
 
     private synchronized void finishSession() {

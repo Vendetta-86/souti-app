@@ -5,8 +5,8 @@
 - **核心提交**: `56b40ad` (feat: bypass FLAG_SECURE screenshot blocking via accessibility text-first search, 7 文件, +269/-10)
 - **合规收敛提交**: `cd61294` (feat: accessibility consent gate + minimal-permission hardening, 7 文件, +169/-10)
 - **版本**: `v1.0.5`（当前，Release id 484883771，APK 73,915,888 字节）；`v1.0.4`（id 484810390）/ `v1.0.3`（id 484772636）/ `v1.0.2`（id 483338070）留档
-- **构建验证**: `assembleDebug` BUILD SUCCESSFUL（v1.0.2=build5；v1.0.3=build8；授权卡目标包名=build9；同意后前台复核=build10，均 21–25s）
-- **文档日期**: 2026-12-16（更新：合规收敛 + 链路走查 + 最终评级 + 同意后前台复核）
+- **构建验证**: `assembleDebug` BUILD SUCCESSFUL（v1.0.2=build5；v1.0.3=build8；授权卡目标包名=build9；同意后前台复核=build10；读取入口统一=build11，均 21–28s）
+- **文档日期**: 2026-12-17（更新：合规收敛 + 链路走查 + 最终评级 + 同意后目标复核 + 读取入口统一）
 
 ---
 
@@ -149,6 +149,17 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 
 结论：**代码层面功能完整、接线正确、可构建、链路静态接通**；运行时能力（含前台切换场景的实际表现）待真机验证（见 7.4）。
 
+### 5.6 读取入口统一：同一根节点上核验与读取（build11，文档入库时未发布）
+
+| 文件 | 变更 |
+|------|------|
+| `SoutiAccessibilityService.java` | 新增 `readActiveWindowTextChecked()`：授权闸门、来源可确认性、目标核对**全部在实际准备遍历的同一根节点上执行**，通过后才遍历；旧 `readActiveWindowText()`（先取根、再分两次调用）移除。新增结构化 `ReadResult`（ok/empty/no_consent/target_changed/identity_unconfirmed/root_unavailable/read_failed）。`lastConfirmedPackage` 改为持久化（仅包名元数据，不存文本，与审计策略一致），消除进程重启后已授权用户需反复重新确认的回归 |
+| `MainActivity.java` | 主入口统一改走 `readActiveWindowTextChecked()`，不再"先查包名再读取"（消除检查与读取之间的窗口切换竞态）；文本 <8 字符也触发截屏回落；**首次同意回调不再忽略返回值**——文本不足时继续截屏回落，修复"同意后没反应" |
+| `ScreenCaptureService.java` | 兜底路径 `readActiveWindowText(context)` 改走同一入口：黑帧/OCR 为空场景同样受"同意对象 == 实际根节点"约束；target_changed/identity_unconfirmed 有明确用户提示 |
+| `NativeOcr.java` | OCR 为空兜底传 context 改走统一入口 |
+
+背景（2026-12-17 复核发现）：build10 的目标核对存在两处遗漏——① 兜底路径只查持久授权、不核对目标；② 主入口"先查包名、再另取根节点读取"两次获取之间仍可能被窗口切换。build11 将三道检查（授权/来源/目标）与遍历合并到同一根节点上，并统一三条读取路径的入口；身份无法确认（实际根节点拿不到包名）时停止读取。
+
 ## 6. 发布记录
 
 | 项目 | v1.0.5（当前） | v1.0.4（留档） | v1.0.3（留档） | v1.0.2（留档） |
@@ -192,14 +203,15 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
    - **读取前审计日志**：每次读取记录前台包名与根类名到 logcat（不存储读取到的文本内容）。
    - **系统设置页可见的服务描述**（XML `android:description`）：说明用途（本地题库匹配）、范围（仅当前页面可见文字）、可关闭。
    - **同意时刻范围可见**（`a2ea1d2`，build9 验证）：授权卡上显示**即将读取的目标 App 包名**（`currentForegroundPackage()` 只读取窗口来源元数据，不枚举文本节点），用户同意前即看到实际读取范围。
-   - **同意后前台复核**（build10）：记录同意时确认的目标包名（内存态）；每次读取前复核"同意对象 == 当前前台"，不一致则取消本次读取并针对新目标重新展示确认卡，不静默读取。
+   - **同意后目标复核**（build10 引入，build11 强化）：记录同意时确认的目标包名；每次读取前复核"同意对象 == 实际读取窗口"，不一致则取消本次读取并针对新目标重新展示确认卡，不静默读取。build11 起复核与读取在**同一根节点**上进行，覆盖全部三条读取路径（主入口/黑帧兜底/OCR 为空兜底）；身份无法确认时停止读取。
    - 仍属跨 App 读取（这是功能本身决定的），但授权可见、范围可验证、可撤销。**范围未收窄到受控目标**：搜题是任意做题 App 场景，无法用单一包名白名单限定，因此采用"同意时展示具体目标包名 + 仅屏内节点 + 点击时读取"的组合控制，而非包名硬编码。
 2. **发布合规风险**：Google Play 明确禁止使用 Accessibility API 绕过 Android 的安全或隐私控制；本方案用途即"绕过 FLAG_SECURE"，会显著增加审核拒绝、下架或账号处罚风险（[Google Play Accessibility API 政策](https://support.google.com/googleplay/android-developer/answer/18977446)、[AccessibilityService 使用要求](https://support.google.com/googleplay/android-developer/answer/10964491)）。即便不上传网络，读取范围与用途本身仍是风险点。上列收敛（显式授权 + 最小化声明 + 用途描述）是降低审核风险的标准动作，不能消除"用途即绕过"这一根本风险。
 
 ### 7.4 已知剩余项
 
 - 真机 DPM/FLAG_SECURE 实机测试未执行（含无障碍读节点树耗时、结果弹层在目标 App 前台时的展示表现）。
-- 同意后前台复核（build10）为静态实现，前台切换场景的实际表现未经真机验证。
+- 目标复核（build10/build11）为静态实现：前台切换场景的实际表现、进程重启后持久化确认的行为未经真机验证。
+- 单线程语义下的竞态已在检查层面闭合（核对与遍历同一根节点）；Android 无障碍框架跨线程的窗口切换原子性无法由应用层完全消除，残余窗口以"实际根节点身份核对"为最终闸门。
 - "DPM 是否拒绝创建 MP 会话"的具体门控位置未逐行钉死（见 2.3）。
 
 ### 7.5 最终评级（2026-12-16 复核）

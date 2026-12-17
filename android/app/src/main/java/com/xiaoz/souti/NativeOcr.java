@@ -25,7 +25,7 @@ public final class NativeOcr {
                             // OCR 为空：题干可能在 FLAG_SECURE 被涂黑区域（含入口阶段被拦的情况）。
                             // 改走无障碍读取前台文本树兜底，仍读不到再提示。
                             Log.i(TAG, "NativeOcr: empty text, falling back to accessibility text");
-                            ScreenCaptureService.readActiveWindowText();
+                            ScreenCaptureService.readActiveWindowText(context);
                         } else {
                             MainActivity.searchTextFromOverlay(text);
                         }
