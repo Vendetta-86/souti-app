@@ -42,6 +42,14 @@ dependencies {
     implementation project(':capacitor-cordova-android-plugins')
     // 原生离线中文 OCR，替换在后台不稳定的 WebAssembly Tesseract Worker。
     implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
+    // 应用内相机实时取景（隔屏对屏搜题：对准页面即可搜，无需拍照）。1.2.3 的稳定 API。
+    def cameraxVersion = "1.2.3"
+    implementation "androidx.camera:camera-core:${cameraxVersion}"
+    implementation "androidx.camera:camera-camera2:${cameraxVersion}"
+    implementation "androidx.camera:camera-lifecycle:${cameraxVersion}"
+    implementation "androidx.camera:camera-view:${cameraxVersion}"
+    // CameraX 的 getInstance() 返回 Guava 的 com.google.common.util.concurrent.ListenableFuture，
+    // 该 jar 由 camera-core 1.2.3 传递引入（com.google.guava:listenablefuture:1.0），无需显式声明。
 }
 
 apply from: 'capacitor.build.gradle'

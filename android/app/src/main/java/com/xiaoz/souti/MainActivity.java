@@ -177,19 +177,28 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * 隔屏拍照→相册选图搜题：用户用手机相机拍屏幕（隔屏/隔一段距离可避免摩尔纹），
-     * 拍照后从这里选图，本地 OCR + 题库匹配。
+     * 长按入口：打开应用内相机实时取景搜题（隔屏对屏，对准即可搜）。
      * 相机拍到的是光子，不受 FLAG_SECURE/系统截屏禁用限制；这是像素与文本两条标准通道
-     * 都被目标 App 封死时的最后一道实际可用通道。
+     * 都被目标 App 封死时的最后一道实际可用通道。识别中仍可取景，不满意可微调后重试；
+     * 相机不可行时页内有「相册」兑底（选图→采样解码→OCR→匹配）。
      */
     private void startPhotoSearch() {
         try {
-            Intent pick = new Intent(Intent.ACTION_PICK);
-            pick.setType("image/*");
-            startActivityForResult(pick, REQUEST_PHOTO_PICK);
+            Intent camera = new Intent(this, CameraSearchActivity.class);
+            startActivity(camera);
         } catch (Exception e) {
-            NativeSearchOverlay.showError("无法打开相册：" + e.getMessage());
+            NativeSearchOverlay.showError("无法打开相机：" + e.getMessage());
         }
+    }
+
+    /** 相机页内「相册」兑底：复用本类的选图处理（采样解码 → NativeOcr → 本地匹配）。 */
+    public static void handlePickedPhotoFromCameraActivity(Uri uri) {
+        MainActivity current = instance;
+        if (current == null) {
+            NativeSearchOverlay.showError("搜题引擎未就绪，请先打开一次本地搜题");
+            return;
+        }
+        current.handlePickedPhoto(uri);
     }
 
     /** 相册选图结果：解码后走与裁剪层相同的本地 OCR → 题库匹配通道。 */

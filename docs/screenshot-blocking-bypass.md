@@ -178,17 +178,29 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 - **实现**：长按悬浮按钮 500ms → `ACTION_PICK` 相册选图 → 两遍采样解码（目标边长 4096，控制内存）→ 复用现有 ML Kit 中文 OCR → 本地题库匹配，与裁剪层同一条结果链路。
 - **拖动与长按共存**：按下后 500ms 无拖动触发长按；移动超过 3dp 即取消长按转为拖动，互不干扰。
 
+### 5.10 应用内相机实时取景搜题（build20，随 v1.0.9 发布）
+
+- **动机**（在 5.9 基础上进一步减少操作步数）：拍照兑底需要“拿起另一台设备（或隔一段距离）拍屏幕”再回相册选图，步骤多、摩尔纹控制靠经验。相机**实时取景**让用户在取景画面里当场调距离/角度/对焦来消除摩尔纹和反光，对准后即可一键识别，无需拍照。
+- **入口**：长按悬浮按钮 500ms 从“相册选图”升级为“应用内相机实时取景搜题”（`CameraSearchActivity`）；实时取景内保留“相册”按钮作为兜底，相机不可行时仍可回相册选图。
+- **实现**：CameraX 1.2.3（`camera-core`/`camera-camera2`/`camera-lifecycle`/`camera-view`）`ImageAnalysis` 实时分析流（`STRATEGY_KEEP_ONLY_LATEST`、`OUTPUT_IMAGE_FORMAT_RGBA_8888`、`setOutputImageRotationEnabled(true)`、目标 1280×720）；分析线程只保留最新一帧引用（`frameLock` 保护，`analyze()` 回调内先关旧帧再存新帧，只保留引用不做持续识别，节流省电）。点“搜”时才消费当前帧 → 复用现有 ML Kit 中文 OCR → 本地题库匹配 → 结果卡（WindowManager 全局弹层，直接显示在目标 App 页面上方，不抢回本 App 前台）。
+- **与 1.2.3 API 严格对齐（build15→20 连续编译失败后逐条钉死）**：
+  1. `ProcessCameraProvider.getInstance(Context)` 返回 **Guava** 的 `com.google.common.util.concurrent.ListenableFuture`（非 `androidx.concurrent`；`androidx.concurrent:concurrent-futures` 1.0.0/1.1.0 的 jar 都只有 `androidx/concurrent/futures/` 子包，不含顶层 `ListenableFuture`，此前误用导致“程序包 androidx.concurrent 不存在”）。Guava `listenablefuture` 由 `camera-core` 1.2.3 传递引入，无需显式声明。
+  2. `setAnalyzer(Executor, ImageAnalysis.Analyzer)` 是 **`ImageAnalysis` 实例方法**，不在 `Builder` 上（1.2.3 无 `Builder.setAnalyzer`）。
+  3. 1.2.3 的 `ImageProxy` **没有 `toBitmap()`**：手动 RGBA_8888 → ARGB `Bitmap`（开启旋转后 buffer 已正立，降采样到宽 1280 以内，OCR 足够且快）。
+  4. 1.2.3 的 `Camera` 接口**没有 `close()`**：生命周期销毁用 `ProcessCameraProvider.unbindAll()` 解绑（Activity 销毁时也会自动解绑）。
+- **验证状态**：build20 `assembleDebug` 编译通过（14s）+ 代码静态走查；**尚未真机实测**（装机时设备 USB 授权过期为 unauthorized，待重新授权后补测）。相机实时取景链路对 FLAG_SECURE 页面的有效性属“机制成立、待真机坐实”，与 8.4 通道矩阵一致。
+
 ## 6. 发布记录
 
-| 项目 | v1.0.8（当前） | v1.0.7（留档） | v1.0.6（留档） | v1.0.5（留档） | v1.0.4（留档） | v1.0.3（留档） | v1.0.2（留档） |
-|------|------|------|------|------|------|------|------|
-| Tag | `v1.0.8`（annotated，位于 `c96e358`） | `v1.0.7`（annotated） | `v1.0.6`（annotated） | `v1.0.5`（annotated） | `v1.0.4`（annotated） | `v1.0.3`（annotated） | `v1.0.2`（annotated） |
-| Release | id 487622514 | id 486203495 | id 486134597 | id 484883771 | id 484810390 | id 484772636 | id 483338070 |
-| 对应提交 | `c96e358`（含 `5b12be2`、`1dabac0`、`17fd14c` 全部功能） | `17fd14c`（含 `90dc29f`、`215f300` 全部功能） | `90dc29f`（含 `215f300`、`f48d09a`、`a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `f48d09a`（含 `a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `a2ea1d2`（含 `cd61294`、`56b40ad` 全部功能） | `cd61294`（含 `56b40ad` 全部功能） | `56b40ad` |
-| 资产 | `app-debug.apk` 73,915,888 字节，state=uploaded（build14） | `app-debug.apk` 73,915,888 字节（build12） | `app-debug.apk` 73,915,888 字节（build11） | `app-debug.apk` 73,915,888 字节（build10） | `app-debug.apk` 73,915,888 字节（build9） | `app-debug.apk` 73,915,888 字节（build8） | `app-debug.apk` 73,511,291 字节（build5） |
-| 下载 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.8 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.7 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.6 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.5 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.4 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.3 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.2 |
+| 项目 | v1.0.9（当前） | v1.0.8（留档） | v1.0.7（留档） | v1.0.6（留档） | v1.0.5（留档） | v1.0.4（留档） | v1.0.3（留档） | v1.0.2（留档） |
+|------|------|------|------|------|------|------|------|------|
+| Tag | `v1.0.9`（annotated） | `v1.0.8`（annotated，位于 `c96e358`） | `v1.0.7`（annotated） | `v1.0.6`（annotated） | `v1.0.5`（annotated） | `v1.0.4`（annotated） | `v1.0.3`（annotated） | `v1.0.2`（annotated） |
+| Release | id（发布后当日同步补入） | id 487622514 | id 486203495 | id 486134597 | id 484883771 | id 484810390 | id 484772636 | id 483338070 |
+| 对应提交 | build20 实时取景提交（含 `5b12be2`、`1dabac0`、`17fd14c` 全部功能） | `c96e358`（含 `5b12be2`、`1dabac0`、`17fd14c` 全部功能） | `17fd14c`（含 `90dc29f`、`215f300` 全部功能） | `90dc29f`（含 `215f300`、`f48d09a`、`a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `f48d09a`（含 `a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `a2ea1d2`（含 `cd61294`、`56b40ad` 全部功能） | `cd61294`（含 `56b40ad` 全部功能） | `56b40ad` |
+| 资产 | `app-debug.apk` 85,117,151 字节（build20） | `app-debug.apk` 73,915,888 字节，state=uploaded（build14） | `app-debug.apk` 73,915,888 字节（build12） | `app-debug.apk` 73,915,888 字节（build11） | `app-debug.apk` 73,915,888 字节（build10） | `app-debug.apk` 73,915,888 字节（build9） | `app-debug.apk` 73,915,888 字节（build8） | `app-debug.apk` 73,511,291 字节（build5） |
+| 下载 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.9 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.8 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.7 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.6 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.5 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.4 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.3 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.2 |
 
-注：Release id 与资产 state 均经发布后当日同步提交核对并补入；各版 APK 构建号见上表（v1.0.8=build14、v1.0.7=build12、v1.0.6=build11、v1.0.5=build10、v1.0.4=build9、v1.0.3=build8、v1.0.2=build5）。
+注：Release id 与资产 state 均经发布后当日同步提交核对并补入；各版 APK 构建号见上表（v1.0.9=build20、v1.0.8=build14、v1.0.7=build12、v1.0.6=build11、v1.0.5=build10、v1.0.4=build9、v1.0.3=build8、v1.0.2=build5）。
 
 发布过程备注：Release 中文名首次经 PowerShell `Invoke-RestMethod` 发送变 `?`，已用 curl + UTF-8 JSON 文件修复并服务端复核（两版均复核通过）；上传走 `uploads.github.com` REST 接口，git 凭据管理器凭据直接可用（`gh` CLI token 当时已失效 401，未使用）。
 
@@ -240,8 +252,8 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 | 用户同意与最小化优于 v1.0.2 | 是 |
 | 能读取受保护像素 | 否 |
 | 题面暴露标准文本节点时可能命中 | 是（机制成立；微信 XWeb 页面属不暴露节点的场景，真机实证为空） |
-| 对所有"禁止截屏"形态都有效 | 否（微信 XWeb：像素+文本+复制三重封锁，仅相机拍照兑底可用，build14 已内置） |
-| 已证实真机成功 | 部分：无保护页/原生禁截屏页链路真机验证通过；微信 XWeb 页文本通道无正例可产（页面不暴露节点） |
+| 对所有“禁止截屏”形态都有效 | 否（微信 XWeb：像素+文本+复制三重封锁，仅相机通道可用；实时取景 build20 已内置，拍照兑底 build14 保留） |
+| 已证实真机成功 | 部分：无保护页/原生禁截屏页链路真机验证通过；微信 XWeb 页文本通道无正例可产（页面不暴露节点）；相机兑底/实时取景装机后尚缺端到端正例 |
 
 **评级**：本版为"**具备显式确认与最小化措施的跨 App 无障碍文本匹配实验实现**"（静态实现完整度从"概念验证"提升至此；不能认定为已证明成功绕过截屏保护，更不适合作为正式面向第三方 App 的发布能力）。核心能力如实表述为：**用户开启无障碍服务并同意授权后，读取任意前台 App 暴露给无障碍树的文本，再用本地题库匹配**——未读取 FLAG_SECURE 页面像素，也未恢复被系统关闭的截图能力。即使加入同意卡，此类用法仍面临 Google Play 对 Accessibility API 绕过系统安全/隐私控制的明确限制（见 7.3-2）。
 
@@ -291,10 +303,11 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 | 无障碍文本树 | ❌ XWeb 不桥接 DOM，树为空（真机实证） |
 | 剪贴板（页面内复制） | ❌ 页面禁用选择/复制 |
 | 相机隔屏拍照 → 相册选图 → 本地 OCR | ✅ 相机拍到的是光子，不受 FLAG_SECURE 限制；已内置（`5b12be2`，build14，长按悬浮按钮 500ms 触发） |
+| 应用内相机实时取景 → 一键 OCR | ✅ 同上，且步骤更少；已内置（build20，v1.0.9，长按入口升级为实时取景，相册兑底保留） |
 
 ### 8.4 通道矩阵（真机实测）
 
-| 页面类型 | 截屏+OCR | 无障碍文本 | 拍照兑底 |
+| 页面类型 | 截屏+OCR | 无障碍文本 | 相机通道（拍照兑底/实时取景） |
 |---|---|---|---|
 | 无禁截屏普通页面 | ✅ | 不依赖 | 不需要 |
 | 禁截屏 + 原生 View 文本页面 | ❌ 黑帧 | ✅（机制成立；节点暴露即能读） | 备用 |
@@ -303,6 +316,21 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 
 ### 8.5 遗留
 
-- 相机兑底路线（build14）装机后尚缺"微信 XWeb 页拍照搜题成功"的端到端正例，待真机补测。
+- 相机兑底路线（build14）装机后尚缺“微信 XWeb 页拍照搜题成功”的端到端正例，待真机补测。
+- 相机实时取景（build20，v1.0.9）已编译通过，待装机真机补测（装机时设备 USB 授权过期，见下）。
 - DPM（设备管理策略禁截屏）场景仍未实测。
 - 原生禁截屏页（如银行/密码类 App 的 TextView 页面）的文本通道正例待补，以坐实 8.4 矩阵第二行。
+
+### 8.6 相机实时取景编译排障记录（build15→20）
+
+实时取景功能（`CameraSearchActivity`）从 build15 到 build20 连续 6 次编译失败，逐条钉死后才通过。记录如下，供后续升级 CameraX 或复用代码时避免重踩：
+
+| build | 错误 | 根因 | 修复 |
+|---|---|---|---|
+| build15 | `ProcessCameraProvider` 无 `getFuture()` 方法 | 1.2.3 的 `getInstance()` 直接返回 `ListenableFuture`，无需 `getFuture()`（那是 1.3.x 的 API） | 改为直接 `addListener(..., ContextCompat.getMainExecutor(this))` |
+| build16 | `import androidx.camera.core.Analyzer` 不存在 | 1.2.3 无顶层 `Analyzer`，`Analyzer` 是 `ImageAnalysis.Analyzer` 嵌套接口 | 改嵌套 `new ImageAnalysis.Analyzer() { analyze(ImageProxy proxy) {...} }` |
+| build17/18 | 程序包 `androidx.concurrent` 不存在 | 误以为 `getInstance()` 返回 `androidx.concurrent.ListenableFuture`。实证：CameraX 1.2.3 字节码 57 个引用全部指向 Guava 的 `com/google/common/util/concurrent/ListenableFuture`；且 `androidx.concurrent:concurrent-futures` 1.0.0/1.1.0 的 jar（sha256 与 Google 官方 `.module` 一致）都只有 `androidx/concurrent/futures/` 子包，无顶层 `ListenableFuture` | 改用 `com.google.common.util.concurrent.ListenableFuture`（Guava 由 camera-core 1.2.3 传递引入，无需显式依赖） |
+| build19 | 3 个错误：`Builder` 无 `setAnalyzer`；`ImageProxy.toBitmap()` 不存在；`Camera.close()` 不存在 | 三处都是“按 1.3.x API 写、实际是 1.2.3”的不匹配。对 1.2.3 classes.jar 逐类 javap + 源码 jar 核对确认 | ① `setAnalyzer` 移到 `ImageAnalysis` 实例上；② 自写 `proxyToBitmap()`（改为 `OUTPUT_IMAGE_FORMAT_RGBA_8888` + `setOutputImageRotationEnabled(true)` 后，直接按行 stride 拷贝转 ARGB Bitmap，免手动 YUV 转换）；③ 销毁改 `provider.unbindAll()` |
+| build20 | — | — | ✅ `assembleDebug` 通过（14s，85,117,151 字节 APK） |
+
+经验：升级/降级 CameraX 小版本时，不要凭记忆写 API——对着目标版本 classes.jar `javap` + 官方 sources jar 逐方法核对；`ListenableFuture` 的归属（Guava vs androidx.concurrent）是 1.2.x 与 1.3.x 最容易踩的坑。

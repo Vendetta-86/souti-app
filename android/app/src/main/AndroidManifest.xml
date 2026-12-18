@@ -25,7 +25,12 @@
 
         </activity>
 
-        <!-- 透明中转页：从悬浮窗请求系统录屏授权时不遮住正在做题的 App。 -->
+        <!-- 应用内相机实时取景：隔屏对屏搜题（对准页面即可搜，无需拍照）。 -->
+        <activity
+            android:name=".CameraSearchActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|uiMode|density"
+            android:theme="@style/AppTheme.NoActionBar" />
         <activity
             android:name=".CaptureActivity"
             android:theme="@style/AppTheme.Transparent"
@@ -71,4 +76,7 @@
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- 应用内相机实时取景（隔屏对屏搜题） -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 </manifest>

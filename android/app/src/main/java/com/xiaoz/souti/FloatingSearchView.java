@@ -33,7 +33,7 @@ public class FloatingSearchView {
         void onCapture();
     }
 
-    /** 长按入口：相册选图搜题（隔屏拍照→OCR），用于截屏和复制都被禁的页面。 */
+    /** 长按入口：应用内相机实时取景搜题（隔屏对屏，对准即可搜；不可行时页内有相册兑底）。 */
     public interface OnLongCaptureListener {
         void onLongCapture();
     }
