@@ -184,7 +184,7 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 |------|------|------|------|------|------|------|------|
 | Tag | `v1.0.8`（annotated） | `v1.0.7`（annotated） | `v1.0.6`（annotated） | `v1.0.5`（annotated） | `v1.0.4`（annotated） | `v1.0.3`（annotated） | `v1.0.2`（annotated） |
 | Release | 待发布 | id 486203495 | id 486134597 | id 484883771 | id 484810390 | id 484772636 | id 483338070 |
-| 对应提交 | `6420a10`（含 `5b12be2`、`1dabac0`、`17fd14c` 全部功能与真机诊断文档） | `17fd14c`（含 `90dc29f`、`215f300` 全部功能） | `90dc29f`（含 `215f300`、`f48d09a`、`a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `f48d09a`（含 `a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `a2ea1d2`（含 `cd61294`、`56b40ad` 全部功能） | `cd61294`（含 `56b40ad` 全部功能） | `56b40ad` |
+| 对应提交 | `c96e358`（含 `5b12be2`、`1dabac0`、`17fd14c` 全部功能；tag 位于文档同步提交 `404fbef`） | `17fd14c`（含 `90dc29f`、`215f300` 全部功能） | `90dc29f`（含 `215f300`、`f48d09a`、`a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `f48d09a`（含 `a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `a2ea1d2`（含 `cd61294`、`56b40ad` 全部功能） | `cd61294`（含 `56b40ad` 全部功能） | `56b40ad` |
 | 资产 | `app-debug.apk` 73,915,888 字节（build14） | `app-debug.apk` 73,915,888 字节（build12） | `app-debug.apk` 73,915,888 字节（build11） | `app-debug.apk` 73,915,888 字节（build10） | `app-debug.apk` 73,915,888 字节（build9） | `app-debug.apk` 73,915,888 字节（build8） | `app-debug.apk` 73,511,291 字节（build5） |
 | 下载 | 待创建 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.7 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.6 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.5 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.4 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.3 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.2 |
 
