@@ -242,15 +242,24 @@ public final class NativeSearchOverlay {
     }
     private static void show(Context context, View view, int width, int height) {
         if (windowManager == null) windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        close(); // 防止状态卡/授权卡/错误卡多张叠放（真机已出现三窗口叠放）
         overlay = view;
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(width, height,
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE,
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                // NOT_FOCUSABLE 关键：弹层抢成"活动窗口"后，无障碍 getRootInActiveWindow() 会读到
+                // 本应用而非目标 App，导致目标核对误判"前台已切换"；触摸/点击不受影响。
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 android.graphics.PixelFormat.TRANSLUCENT);
         if (width != -1 || height != -1) params.gravity = Gravity.CENTER;
         try { windowManager.addView(overlay, params); } catch (Exception ignored) { overlay = null; }
     }
-    public static void close() { if (overlay != null && windowManager != null) try { windowManager.removeView(overlay); } catch (Exception ignored) {} overlay = null; }
+    public static void close() {
+        if (overlay != null && windowManager != null) try { windowManager.removeView(overlay); } catch (Exception ignored) {}
+        overlay = null;
+        // 任何卡片关闭/替换时恢复悬浮按钮，避免死胡同状态后用户没有重试入口（真机卡死场景）。
+        MainActivity.showFloatingButton();
+    }
     private static void dismissNotice() { if (notice != null && windowManager != null) try { windowManager.removeView(notice); } catch (Exception ignored) {} notice = null; }
     private static TextView text(Context c, String value, int sp, int color) {
         TextView v = new TextView(c);
