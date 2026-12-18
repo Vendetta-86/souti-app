@@ -27,10 +27,6 @@ import androidx.camera.view.PreviewView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
-import com.google.mlkit.vision.common.InputImage;
-import com.google.mlkit.vision.text.TextRecognition;
-import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions;
-
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -43,8 +39,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 但相机拍到的是光子，不受 FLAG_SECURE 限制。相比"拍照→相册选图"，实时取景让用户能
  * 当场调距离/角度/对焦来消除摩尔纹和反光，对准后即可一键识别。
  *
- * <p>识别管线与裁剪层、相册选图完全一致：取当前帧 → ML Kit 中文 OCR → 本地题库匹配 →
- * 结果卡（WindowManager 全局弹层，直接显示在目标 App 页面上方，不抢回本 App 前台）。
+ * <p>点「框选」取当前帧进入与截屏路径相同的框选层（自动恢复上次框选）；框住题干后在层内
+ * 点「搜索」→ NativeOcr 中文 OCR（自动放大+灰度对比拉伸）→ 本地题库匹配 → 结果卡。
+ * 框选的原因：隔屏对屏时全帧里题面占比小、文字太小，直接全帧 OCR 识别不全；
+ * 裁到题干区域文字大而清晰，是识别率的主要提升点。
  * 识别在取景中随时可做，重试无需重新对准。
  */
 public class CameraSearchActivity extends AppCompatActivity {
@@ -57,7 +55,6 @@ public class CameraSearchActivity extends AppCompatActivity {
     private Camera camera;
     private ProcessCameraProvider provider;
     private final ExecutorService analysisExecutor = Executors.newSingleThreadExecutor();
-    private final ExecutorService ocrExecutor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean recognizing = new AtomicBoolean(false);
     /** 最新一帧分析图（只保留引用；点「搜」时才消费它）。 */
     private final Object frameLock = new Object();
@@ -84,7 +81,7 @@ public class CameraSearchActivity extends AppCompatActivity {
         root.addView(previewView, new FrameLayout.LayoutParams(-1, -1));
 
         TextView hint = new TextView(this);
-        hint.setText("把摄像头对准题目页 · 调好距离和角度后点下方「搜」\n（隔一段距离、稍倾斜可避免摩尔纹）");
+        hint.setText("把摄像头对准题目页 · 调好距离和角度后点下方「框选」\n框住题干后搜索 · 隔一段距离、稍倾斜可避免摩尔纹");
         hint.setTextColor(Color.WHITE);
         hint.setTextSize(14);
         hint.setGravity(Gravity.CENTER);
@@ -96,7 +93,7 @@ public class CameraSearchActivity extends AppCompatActivity {
         root.addView(hint, hintLp);
 
         TextView title = new TextView(this);
-        title.setText("对准题目页后识别 · 本地匹配");
+        title.setText("调好角度后点「框选」裁选题干 · 本地匹配");
         title.setTextColor(Color.WHITE);
         title.setTextSize(16);
         title.setGravity(Gravity.CENTER);
@@ -119,7 +116,7 @@ public class CameraSearchActivity extends AppCompatActivity {
         back.setOnClickListener(v -> finish());
 
         TextView search = new TextView(this);
-        search.setText("搜");
+        search.setText("框选");
         search.setTextColor(Color.WHITE);
         search.setTextSize(20);
         search.setGravity(Gravity.CENTER);
@@ -128,7 +125,7 @@ public class CameraSearchActivity extends AppCompatActivity {
         searchBg.setColor(Color.rgb(47, 111, 237));
         searchBg.setCornerRadius(28);
         search.setBackground(searchBg);
-        search.setOnClickListener(v -> searchNow());
+        search.setOnClickListener(v -> cropCurrentFrame());
         bar.addView(search);
 
         TextView gallery = new TextView(this);
@@ -174,7 +171,7 @@ public class CameraSearchActivity extends AppCompatActivity {
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .setOutputImageRotationEnabled(true)
-                    .setTargetResolution(new Size(1280, 720))
+                    .setTargetResolution(new Size(1920, 1080))
                     .build();
             // 1.2.3：setAnalyzer(Executor, Analyzer) 是 ImageAnalysis 实例方法，不在 Builder 上。
             analysis.setAnalyzer(analysisExecutor, new ImageAnalysis.Analyzer() {
@@ -198,8 +195,11 @@ public class CameraSearchActivity extends AppCompatActivity {
         }
     }
 
-    /** 点「搜」：取当前帧 → ML Kit 中文 OCR → 本地题库匹配（与裁剪/选图同一出口）。 */
-    private void searchNow() {
+    /**
+     * 点「框选」：取当前帧（1080p）→ 进入框选层（自动恢复上次框选），
+     * 用户框住题干后在层内点「搜索」→ NativeOcr → 本地题库匹配。
+     */
+    private void cropCurrentFrame() {
         if (!recognizing.compareAndSet(false, true)) {
             NativeSearchOverlay.showStatus(this, "正在识别中，请稍候…");
             return;
@@ -227,34 +227,8 @@ public class CameraSearchActivity extends AppCompatActivity {
             showError("未能读取当前画面，请重试");
             return;
         }
-        final Bitmap bitmap = converted;
         recognizing.set(false);
-
-        ocrExecutor.execute(() -> {
-            try {
-                InputImage image = InputImage.fromBitmap(bitmap, 0);
-                TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build())
-                        .process(image)
-                        .addOnSuccessListener(result -> {
-                            String text = result.getText() == null ? "" : result.getText().trim();
-                            Log.i(TAG, "CameraSearch: OCR complete " + text.length() + " chars");
-                            runOnUiThread(() -> {
-                                if (text.length() < 8) {
-                                    showError("未读取足够文字（" + text.length() + " 字符）。\n请调远一点、正对屏幕、减少反光后重试；也可点「相册」选一张更清楚的照片。");
-                                } else {
-                                    MainActivity.searchTextFromOverlay(text);
-                                }
-                            });
-                        })
-                        .addOnFailureListener(error -> {
-                            Log.e(TAG, "CameraSearch: OCR failed", error);
-                            runOnUiThread(() -> showError("识别失败：" + error.getMessage()));
-                        });
-            } catch (Exception e) {
-                Log.e(TAG, "CameraSearch: recognize failed", e);
-                runOnUiThread(() -> showError("识别失败：" + e.getMessage()));
-            }
-        });
+        NativeSearchOverlay.showCrop(this, converted);
     }
 
     /**
@@ -262,15 +236,14 @@ public class CameraSearchActivity extends AppCompatActivity {
      * 开启 setOutputImageRotationEnabled(true) 后，交付的 buffer 已是正立（竖屏、无需再旋转）。
      * 注意：相机交付的 plane buffer 通常是 direct ByteBuffer，不能调 .array()（会抛
      * UnsupportedOperationException），改用 get() 把原始字节读到堆数组，两种 buffer 都兼容。
-     * 降采样到宽 1280 以内，OCR 足够且快。
+     * 保持原始分辨率（1080p）：隔屏拍摄题面字小，再降采样会进一步降低识别率。
      */
     private Bitmap proxyToBitmap(ImageProxy proxy) {
         int width = proxy.getWidth();
         int height = proxy.getHeight();
-        int targetW = Math.min(width, 1280);
-        int scale = Math.max(1, width / targetW);
-        int targetH = Math.min(height / scale, 720);
-        if (targetH < 160) targetH = Math.min(height, 160);
+        int targetW = width;
+        int scale = 1;
+        int targetH = height;
         ImageProxy.PlaneProxy plane = proxy.getPlanes()[0];
         java.nio.ByteBuffer buffer = plane.getBuffer();
         int bufLen = buffer.remaining();
@@ -353,10 +326,8 @@ public class CameraSearchActivity extends AppCompatActivity {
         }
         camera = null;
         analysisExecutor.shutdown();
-        ocrExecutor.shutdown();
         try {
             analysisExecutor.awaitTermination(3, TimeUnit.SECONDS);
-            ocrExecutor.awaitTermination(3, TimeUnit.SECONDS);
         } catch (InterruptedException ignored) {}
         super.onDestroy();
     }

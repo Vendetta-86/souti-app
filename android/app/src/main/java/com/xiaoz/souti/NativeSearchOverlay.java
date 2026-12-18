@@ -38,6 +38,8 @@ public final class NativeSearchOverlay {
     private static View overlay;
     private static View notice;
     private static Bitmap currentBitmap;
+    /** 最近一次点「搜索」时使用的完整画面（截图/相机帧），供结果页「重新框选」复用，不再依赖实时流。 */
+    private static Bitmap lastSearchBitmap;
     private static final int BLUE = Color.rgb(47, 111, 237);
 
     /** 框选记忆：保存上一次框选的归一化位置/大小（0..1 相对屏幕），跨分辨率/旋转按比例自适应。 */
@@ -111,6 +113,7 @@ public final class NativeSearchOverlay {
         search.setOnClickListener(v -> {
             Bitmap crop = selection.crop(currentBitmap);
             if (crop == null) return;
+            lastSearchBitmap = currentBitmap;
             search.setEnabled(false);
             tip.setText("正在识别并匹配本地题库…");
             close();
@@ -137,13 +140,18 @@ public final class NativeSearchOverlay {
             LinearLayout titleRow = new LinearLayout(context); titleRow.setGravity(Gravity.CENTER_VERTICAL);
             titleRow.addView(text(context, "搜题结果", 20, Color.rgb(25, 35, 58)), new LinearLayout.LayoutParams(0, -2, 1));
             Button close = button(context, "关闭", Color.DKGRAY); titleRow.addView(close);
+            if (lastSearchBitmap != null) {
+                Button recrop = button(context, "重新框选", BLUE);
+                titleRow.addView(recrop);
+                recrop.setOnClickListener(v -> showCrop(appContext(), lastSearchBitmap));
+            }
             card.addView(titleRow);
             TextView recognized = text(context, "识别：" + data.optString("text", ""), 12, Color.DKGRAY);
             recognized.setMaxLines(2); card.addView(recognized);
             ScrollView scroll = new ScrollView(context);
             LinearLayout list = new LinearLayout(context); list.setOrientation(LinearLayout.VERTICAL);
             if (matches == null || matches.length() == 0) {
-                list.addView(text(context, "没有足够接近的题目，请关闭后重新框选题干。", 16, Color.DKGRAY));
+                list.addView(text(context, "没有足够接近的题目，可点「重新框选」微调框选范围后重试。", 16, Color.DKGRAY));
             } else for (int i = 0; i < matches.length(); i++) {
                 JSONObject item = matches.getJSONObject(i);
                 LinearLayout row = new LinearLayout(context); row.setOrientation(LinearLayout.VERTICAL);
