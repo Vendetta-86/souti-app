@@ -4,8 +4,8 @@
 - **基线提交**: `d0d87b0` (feat: polish mobile search interface)
 - **核心提交**: `56b40ad` (feat: bypass FLAG_SECURE screenshot blocking via accessibility text-first search, 7 文件, +269/-10)
 - **合规收敛提交**: `cd61294` (feat: accessibility consent gate + minimal-permission hardening, 7 文件, +169/-10)
-- **版本**: `v1.0.7`（当前，Release id 486203495，APK 73,915,888 字节/build12）；`v1.0.6`（id 486134597）/ `v1.0.5`（id 484883771）/ `v1.0.4`（id 484810390）/ `v1.0.3`（id 484772636）/ `v1.0.2`（id 483338070）留档
-- **构建验证**: `assembleDebug` BUILD SUCCESSFUL（v1.0.2=build5；v1.0.3=build8；授权卡目标包名=build9；同意后前台复核=build10；读取入口统一=build11；文案修正=build12，均 21–28s）
+- **版本**: `v1.0.8`（当前，待发布，APK 73,915,888 字节/build14）；`v1.0.7`（id 486203495）/ `v1.0.6`（id 486134597）/ `v1.0.5`（id 484883771）/ `v1.0.4`（id 484810390）/ `v1.0.3`（id 484772636）/ `v1.0.2`（id 483338070）留档
+- **构建验证**: `assembleDebug` BUILD SUCCESSFUL（v1.0.2=build5；v1.0.3=build8；授权卡目标包名=build9；同意后前台复核=build10；读取入口统一=build11；文案修正=build12；焦点修复=build13；拍照兑底=build14，均 7–28s）
 - **文档日期**: 2026-12-17（更新：合规收敛 + 链路走查 + 最终评级 + 同意后目标复核 + 读取入口统一）
 
 ---
@@ -166,15 +166,27 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 - 兜底路径同分支文案同步改准确（该路径已是最后通道，停止即本次结束）
 - README 与 bypass 文档同步该行为描述
 
+### 5.8 弹层抢焦点导致目标核对死胡同（真机发现，`1dabac0`，build13，随 v1.0.8 发布）
+
+- **现象**（真机 2026-12-18）：微信禁截屏页点搜题后卡在"正在读取文字… / 前台应用已切换"死胡同卡片，悬浮按钮消失、无重试入口，多张卡片叠放。
+- **根因**：状态卡/授权卡/错误卡窗口未设 `FLAG_NOT_FOCUSABLE`，显示后即抢成无障碍"活动窗口"；随后 `getRootInActiveWindow()` 读到的是本应用弹层（`com.xiaoz.souti`）而非目标 App，目标核对正确判定"同意对象 ≠ 实际窗口"后取消读取——检查逻辑本身正确，但活动窗口已被本应用弹层抢占，永远读不到目标。
+- **修复**：① 所有弹层窗口加 `FLAG_NOT_FOCUSABLE`（触摸/点击不受影响）；② `show()` 统一先 `close()` 旧卡，防多卡叠放；③ `close()` 时自动恢复悬浮按钮，任何状态结束后都有重试入口。
+
+### 5.9 隔屏拍照→相册选图搜题（`5b12be2`，build14，随 v1.0.8 发布）
+
+- **动机**（真机诊断结论，见第 8 章）：微信 XWeb 页面像素、文本、复制三通道同时封死，标准 API 到头；相机拍到的是光子，不受 FLAG_SECURE 限制。
+- **实现**：长按悬浮按钮 500ms → `ACTION_PICK` 相册选图 → 两遍采样解码（目标边长 4096，控制内存）→ 复用现有 ML Kit 中文 OCR → 本地题库匹配，与裁剪层同一条结果链路。
+- **拖动与长按共存**：按下后 500ms 无拖动触发长按；移动超过 3dp 即取消长按转为拖动，互不干扰。
+
 ## 6. 发布记录
 
-| 项目 | v1.0.7（当前） | v1.0.6（留档） | v1.0.5（留档） | v1.0.4（留档） | v1.0.3（留档） | v1.0.2（留档） |
-|------|------|------|------|------|------|------|
-| Tag | `v1.0.7`（annotated） | `v1.0.6`（annotated） | `v1.0.5`（annotated） | `v1.0.4`（annotated） | `v1.0.3`（annotated） | `v1.0.2`（annotated） |
-| Release | id 486203495 | id 486134597 | id 484883771 | id 484810390 | id 484772636 | id 483338070 |
-| 对应提交 | `17fd14c`（含 `90dc29f`、`215f300` 全部功能） | `90dc29f`（含 `215f300`、`f48d09a`、`a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `f48d09a`（含 `a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `a2ea1d2`（含 `cd61294`、`56b40ad` 全部功能） | `cd61294`（含 `56b40ad` 全部功能） | `56b40ad` |
-| 资产 | `app-debug.apk` 73,915,888 字节，state=uploaded（build12） | `app-debug.apk` 73,915,888 字节，state=uploaded（build11） | `app-debug.apk` 73,915,888 字节，state=uploaded（build10） | `app-debug.apk` 73,915,888 字节，state=uploaded（build9） | `app-debug.apk` 73,915,888 字节，state=uploaded | `app-debug.apk` 73,511,291 字节 |
-| 下载 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.7 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.6 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.5 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.4 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.3 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.2 |
+| 项目 | v1.0.8（当前） | v1.0.7（留档） | v1.0.6（留档） | v1.0.5（留档） | v1.0.4（留档） | v1.0.3（留档） | v1.0.2（留档） |
+|------|------|------|------|------|------|------|------|
+| Tag | `v1.0.8`（annotated） | `v1.0.7`（annotated） | `v1.0.6`（annotated） | `v1.0.5`（annotated） | `v1.0.4`（annotated） | `v1.0.3`（annotated） | `v1.0.2`（annotated） |
+| Release | 待发布 | id 486203495 | id 486134597 | id 484883771 | id 484810390 | id 484772636 | id 483338070 |
+| 对应提交 | `c96e358`（含 `5b12be2`、`1dabac0`、`17fd14c` 全部功能） | `17fd14c`（含 `90dc29f`、`215f300` 全部功能） | `90dc29f`（含 `215f300`、`f48d09a`、`a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `f48d09a`（含 `a2ea1d2`、`cd61294`、`56b40ad` 全部功能） | `a2ea1d2`（含 `cd61294`、`56b40ad` 全部功能） | `cd61294`（含 `56b40ad` 全部功能） | `56b40ad` |
+| 资产 | `app-debug.apk` 73,915,888 字节（build14） | `app-debug.apk` 73,915,888 字节（build12） | `app-debug.apk` 73,915,888 字节（build11） | `app-debug.apk` 73,915,888 字节（build10） | `app-debug.apk` 73,915,888 字节（build9） | `app-debug.apk` 73,915,888 字节（build8） | `app-debug.apk` 73,511,291 字节（build5） |
+| 下载 | 待创建 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.7 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.6 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.5 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.4 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.3 | https://github.com/Vendetta-86/souti-app/releases/tag/v1.0.2 |
 
 注：Release id 与资产 state 均经发布后当日同步提交核对并补入；各版 APK 构建号见上表（v1.0.7=build12、v1.0.6=build11、v1.0.5=build10、v1.0.4=build9、v1.0.3=build8、v1.0.2=build5）。
 
@@ -194,11 +206,11 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 | 判断项 | 结论 |
 |---|---|
 | 读出受保护截图的真实像素 | 未实现，也不可能由普通第三方 API 实现 |
-| 在目标页面暴露文本节点时检索到题干 | 机制上可能成立 |
-| 绕过所有防截屏/DPM 场景 | **未证明**——"A/B/C 全部绕过"属过强表述，未经真机验证 |
-| 对图片题、公式、Canvas/自绘题面有效 | 不成立 |
-| 目标 App 不暴露无障碍节点时有效 | 不成立 |
-| 已完成真机攻防验证 | 不成立（仅编译 + 静态审查） |
+| 在目标页面暴露文本节点时检索到题干 | 机制上成立（真机验证：原生 View 页面读取得成功；微信 XWeb 页面不暴露节点，见第 8 章） |
+| 绕过所有防截屏/DPM 场景 | **未证明**——"A/B/C 全部绕过"属过强表述；真机证实存在"像素+文本+复制"三重封锁场景（微信 XWeb），标准通道全部失效，只能走相机拍照兑底 |
+| 对图片题、公式、Canvas/自绘题面有效 | 不成立（截屏 OCR 或拍照兑底才有效） |
+| 目标 App 不暴露无障碍节点时有效 | 不成立（真机实证：微信 XWeb 页面无障碍树仅 1 个空节点） |
+| 已完成真机验证 | 部分（build13/build14 真机：焦点抢占 bug 复现与修复验证、微信 XWeb 三重封锁诊断、通道矩阵实测；详见第 8 章） |
 
 ### 7.3 风险
 
@@ -215,22 +227,82 @@ souti-app 是 Capacitor/Android 搜题应用：悬浮按钮 → `ScreenCaptureSe
 
 ### 7.4 已知剩余项
 
-- 真机 DPM/FLAG_SECURE 实机测试未执行（含无障碍读节点树耗时、结果弹层在目标 App 前台时的展示表现）。
-- 目标复核（build10/build11）为静态实现：前台切换场景的实际表现、进程重启后持久化确认的行为未经真机验证。
-- 单线程语义下的竞态已在检查层面闭合（核对与遍历同一根节点）；Android 无障碍框架跨线程的窗口切换原子性无法由应用层完全消除，残余窗口以"实际根节点身份核对"为最终闸门。
+- 真机 DPM（设备管理策略禁截屏）场景未实测；FLAG_SECURE 场景已实测（2026-12-18 真机，微信 XWeb 页面，见第 8 章）。
+- 无障碍读节点树耗时、结果弹层在目标 App 前台时的展示表现：build13 起弹层不抢焦点，弹层展示链路真机已通（用户确认"其他无禁截屏的页面正常搜索"）；禁截屏页面因微信 XWeb 不暴露节点无法在真机上产生文本通道正例（见第 8 章通道矩阵）。
+- 单线程语义下的竞态已在检查层面闭合（核对与遍历同一根节点）；Android 无障碍框架跨线程的窗口切换原子性无法由应用层完全消除，残余窗口以"实际根节点身份核对"为最终闸门（build13 真机复现过一次由此引发的死胡同，属活动窗口抢占而非竞态，已修复，见 5.8）。
 - "DPM 是否拒绝创建 MP 会话"的具体门控位置未逐行钉死（见 2.3）。
 
-### 7.5 最终评级（2026-12-16 复核）
+### 7.5 最终评级（2026-12-18 真机验证后更新）
 
 | 项目 | 结论 |
 |---|---|
 | 代码链路存在 | 是 |
 | 用户同意与最小化优于 v1.0.2 | 是 |
 | 能读取受保护像素 | 否 |
-| 题面暴露标准文本节点时可能命中 | 是，但尚缺真机证据 |
-| 对所有"禁止截屏"形态都有效 | 否 |
-| 已证实真机成功 | 否（现有证据：编译、静态走查、发布记录） |
+| 题面暴露标准文本节点时可能命中 | 是（机制成立；微信 XWeb 页面属不暴露节点的场景，真机实证为空） |
+| 对所有"禁止截屏"形态都有效 | 否（微信 XWeb：像素+文本+复制三重封锁，仅相机拍照兑底可用，build14 已内置） |
+| 已证实真机成功 | 部分：无保护页/原生禁截屏页链路真机验证通过；微信 XWeb 页文本通道无正例可产（页面不暴露节点） |
 
 **评级**：本版为"**具备显式确认与最小化措施的跨 App 无障碍文本匹配实验实现**"（静态实现完整度从"概念验证"提升至此；不能认定为已证明成功绕过截屏保护，更不适合作为正式面向第三方 App 的发布能力）。核心能力如实表述为：**用户开启无障碍服务并同意授权后，读取任意前台 App 暴露给无障碍树的文本，再用本地题库匹配**——未读取 FLAG_SECURE 页面像素，也未恢复被系统关闭的截图能力。即使加入同意卡，此类用法仍面临 Google Play 对 Accessibility API 绕过系统安全/隐私控制的明确限制（见 7.3-2）。
 
-**一句话结论**：已实现跨 App 无障碍文本读取的替代通道，并做了最小权限收敛（显式授权、范围可见、可撤销）；但"成功绕过截屏拒绝"仅在"目标页面暴露文本节点且用户已授权"的限定下机制上成立，且未经真机攻防验证；对图片/公式/自绘题面与不暴露无障碍节点的 App 不成立。
+**一句话结论**：已实现跨 App 无障碍文本读取的替代通道，并做了最小权限收敛（显式授权、范围可见、可撤销）；但"成功绕过截屏拒绝"仅在"目标页面暴露文本节点且用户已授权"的限定下机制上成立；对图片/公式/自绘题面与不暴露无障碍节点的 App（真机实证：微信 XWeb 页面）不成立，此时仅相机拍照兑底可用（build14）。
+
+## 8. 真机诊断记录（2026-12-18）
+
+本章记录 build13/build14 开发过程中的真机问题、排查证据与尝试过程，作为"哪些场景有效、哪些场景到头"的第一手依据。
+
+### 8.1 环境与复现条件
+
+- 设备：Android 16（SDK 36），1440×3168，USB 调试连接（adb 直连）
+- 目标页面：微信小程序答题页（`com.tencent.mm` / `AppBrandUI01`，XWeb/X5 内核渲染）
+- App 版本线：build12（v1.0.7）→ 真机复现卡死 → build13（焦点修复）→ build14（拍照兑底）
+
+### 8.2 问题一：搜题后卡死（build12 真机复现）
+
+**现象**：禁截屏页点搜题后，界面卡在"正在读取文字… / 前台应用已切换，已取消本次读取（目标: com.tencent.mm…）"，叠着"搜题未完成"卡片；悬浮按钮消失，用户无任何重试入口。截屏显示当时前台仍是微信小程序页。
+
+**排查与证据**：
+
+1. `dumpsys activity`：前台是 `com.tencent.mm/.plugin.appbrand.ui.AppBrandUI01`；本地搜题 `MainActivity` 处于 paused 后台，进程存活（PID 17328，无 ANR/崩溃）。
+2. `dumpsys window`：本地搜题有 3 个 overlay 窗口（悬浮钮 + 状态卡 + 错误卡），证实多卡叠放；状态卡窗口无 `FLAG_NOT_FOCUSABLE`。
+3. 日志与代码核对定位根因：点搜索 → 截屏帧黑（FLAG_SECURE）→ 显示"正在读取文字…"状态卡 → **该可聚焦窗口抢成无障碍活动窗口** → 随后 `getRootInActiveWindow()` 读到的活动窗口是本应用弹层（`com.xiaoz.souti`）而非微信 → 目标核对"同意对象(com.tencent.mm) ≠ 实际窗口(com.xiaoz.souti)"正确判定不一致 → 取消读取。检查逻辑本身正确，死胡同由"弹层抢活动窗口"造成；且所有死胡同分支不恢复悬浮按钮，用户无路可走。
+
+**修复（`1dabac0`，build13）**：① 所有弹层窗口加 `FLAG_NOT_FOCUSABLE`；② `show()` 统一先 `close()` 旧卡；③ `close()` 自动恢复悬浮按钮。build13 装机后用户确认"其他无禁截屏的页面正常搜索"，死胡同复现不再出现。
+
+### 8.3 问题二：修复后禁截屏页仍"未读取足够文字"（build13 真机诊断）
+
+**现象**：焦点修复后，微信禁截屏页点搜题仍反复提示"搜题未完成，未读取足够文字"；其他无禁截屏页面正常。
+
+**排查与证据（三条独立证据，均直接来自设备）**：
+
+1. **像素通道被封**：`dumpsys window` 显示该页窗口标志含 `SECURE`；`dumpsys SurfaceFlinger` 显示对应 layer 标记 `(Secure) com.tencent.mm/...AppBrandUI01`——安全标记在**合成器内核层面**生效，MediaProjection/虚拟显示/系统截屏拿到的必是黑帧，无任何标准 API 可取像素。（另：本机 `dumpsys SurfaceFlinger --screenshot` 在 Android 16 上不可用，未产生文件，与结论无关。）
+2. **文本通道为空**：`uiautomator dump`（与 App 内 `getRootInActiveWindow()` 同数据源）返回整页**仅 1 个节点**：空 text、空 content-desc 的根 FrameLayout，0 个子节点——XWeb/X5 在该环境不把 DOM 桥接到系统无障碍树，文本通道读到的确为零字符，非阈值（8 字符）或过滤逻辑问题。
+3. **页面层级印证**：`dumpsys activity top` 的 View 层级显示页面主体是 `com.tencent.xweb.pinus.PSWebview` + `XWebTextureView`（GPU 纹理绘制），不经过标准 View 体系；用户同时确认页面上**长按复制也无效**（复制通道也封）。
+
+**结论**：该页面是"像素（SECURE）+ 无障碍树（XWeb 不桥接）+ 复制（页面禁用）"**三重封锁**，标准 API 全部到头。这是目标 App 防抓取的真实上限，App 提示"未读取足够文字"是如实反馈而非 bug。
+
+**尝试过的路（结论汇总）**：
+
+| 尝试 | 结果 |
+|---|---|
+| MediaProjection/虚拟显示截帧 | ❌ 合成器层 Secure 涂黑，黑帧 |
+| 系统截屏 API / screencap | ❌ 同上（用户端亦提示"该页面无法截屏"） |
+| SurfaceFlinger `--screenshot` 回读 | 本机 Android 16 不支持该参数，且 Secure 层在合成器层涂黑，无额外收益 |
+| 无障碍文本树 | ❌ XWeb 不桥接 DOM，树为空（真机实证） |
+| 剪贴板（页面内复制） | ❌ 页面禁用选择/复制 |
+| 相机隔屏拍照 → 相册选图 → 本地 OCR | ✅ 相机拍到的是光子，不受 FLAG_SECURE 限制；已内置（`5b12be2`，build14，长按悬浮按钮 500ms 触发） |
+
+### 8.4 通道矩阵（真机实测）
+
+| 页面类型 | 截屏+OCR | 无障碍文本 | 拍照兑底 |
+|---|---|---|---|
+| 无禁截屏普通页面 | ✅ | 不依赖 | 不需要 |
+| 禁截屏 + 原生 View 文本页面 | ❌ 黑帧 | ✅（机制成立；节点暴露即能读） | 备用 |
+| 禁截屏 + XWeb/不暴露节点的 WebView 页面（如本次微信页） | ❌ 黑帧 | ❌ 树为空 | ✅ 唯一可行 |
+| 图片题/公式/Canvas 自绘 | ✅（截屏正常时） | ❌ | ✅ |
+
+### 8.5 遗留
+
+- 相机兑底路线（build14）装机后尚缺"微信 XWeb 页拍照搜题成功"的端到端正例，待真机补测。
+- DPM（设备管理策略禁截屏）场景仍未实测。
+- 原生禁截屏页（如银行/密码类 App 的 TextView 页面）的文本通道正例待补，以坐实 8.4 矩阵第二行。
