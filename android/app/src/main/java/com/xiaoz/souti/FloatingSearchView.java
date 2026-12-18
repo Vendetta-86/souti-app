@@ -19,13 +19,28 @@ public class FloatingSearchView {
     private Activity activity;
     private boolean shown = false;
     private OnCaptureListener listener;
+    private OnLongCaptureListener longListener;
     private WindowManager.LayoutParams layoutParams;
+    private final android.os.Handler longPressHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable longPressRunnable;
+    private boolean longPressFired;
+    private static final long LONG_PRESS_MS = 500;
     private static final String PREFS = "floating_search_position";
     private static final String KEY_X = "x";
     private static final String KEY_Y = "y";
 
     public interface OnCaptureListener {
         void onCapture();
+    }
+
+    /** 长按入口：相册选图搜题（隔屏拍照→OCR），用于截屏和复制都被禁的页面。 */
+    public interface OnLongCaptureListener {
+        void onLongCapture();
+    }
+
+    /** 长按搜题（相册选图）入口。 */
+    public void setOnLongCaptureListener(OnLongCaptureListener listener) {
+        this.longListener = listener;
     }
 
     public FloatingSearchView(Activity activity) {
@@ -101,25 +116,43 @@ public class FloatingSearchView {
 
             @Override public boolean onTouch(View v, MotionEvent event) {
                 switch (event.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
+                    case MotionEvent.ACTION_DOWN: {
                         downX = event.getRawX(); downY = event.getRawY();
                         startX = layoutParams.x; startY = layoutParams.y; moved = false;
+                        longPressFired = false;
+                        longPressRunnable = new Runnable() {
+                            @Override public void run() {
+                                if (!moved) {
+                                    longPressFired = true;
+                                    if (longListener != null) longListener.onLongCapture();
+                                }
+                            }
+                        };
+                        longPressHandler.postDelayed(longPressRunnable, LONG_PRESS_MS);
                         return true;
-                    case MotionEvent.ACTION_MOVE:
+                    }
+                    case MotionEvent.ACTION_MOVE: {
                         float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
-                        if (Math.abs(dx) > dpToPx(3) || Math.abs(dy) > dpToPx(3)) moved = true;
+                        if (!moved && (Math.abs(dx) > dpToPx(3) || Math.abs(dy) > dpToPx(3))) {
+                            moved = true;
+                            longPressHandler.removeCallbacks(longPressRunnable);
+                        }
                         if (moved) {
                             layoutParams.x = Math.max(0, startX + Math.round(dx));
                             layoutParams.y = Math.max(0, startY + Math.round(dy));
                             try { windowManager.updateViewLayout(floatingView, layoutParams); } catch (Exception ignored) {}
                         }
                         return true;
-                    case MotionEvent.ACTION_UP:
+                    }
+                    case MotionEvent.ACTION_UP: {
+                        longPressHandler.removeCallbacks(longPressRunnable);
+                        if (longPressFired) return true; // 长按已触发选图，不再当短按处理
                         if (moved) {
                             activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                                     .putInt(KEY_X, layoutParams.x).putInt(KEY_Y, layoutParams.y).apply();
                         } else if (listener != null) listener.onCapture();
                         return true;
+                    }
                     default:
                         return true;
                 }

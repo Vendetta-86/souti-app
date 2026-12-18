@@ -14,6 +14,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
 
     private static final int FLOATING_PERMISSION_CODE = 1001;
+    private static final int REQUEST_PHOTO_PICK = 1002;
     private static final String TAG = "SoutiMainActivity";
     private FloatingSearchView floatingSearchView;
     private static MainActivity instance;
@@ -75,6 +76,10 @@ public class MainActivity extends BridgeActivity {
                 fallbackToCapture();
             }
         });
+        // 长按悬浮按钮：隔屏拍照→相册选图→本地 OCR。
+        // 用于截屏被 SECURE 涂黑且无障碍树不暴露文本（如微信 XWeb 页面）的极限场景：
+        // 相机拍到的是光子，不受 FLAG_SECURE 限制。
+        floatingSearchView.setOnLongCaptureListener(this::startPhotoSearch);
 
         // 检查悬浮权限
         try {
@@ -171,6 +176,64 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /**
+     * 隔屏拍照→相册选图搜题：用户用手机相机拍屏幕（隔屏/隔一段距离可避免摩尔纹），
+     * 拍照后从这里选图，本地 OCR + 题库匹配。
+     * 相机拍到的是光子，不受 FLAG_SECURE/系统截屏禁用限制；这是像素与文本两条标准通道
+     * 都被目标 App 封死时的最后一道实际可用通道。
+     */
+    private void startPhotoSearch() {
+        try {
+            Intent pick = new Intent(Intent.ACTION_PICK);
+            pick.setType("image/*");
+            startActivityForResult(pick, REQUEST_PHOTO_PICK);
+        } catch (Exception e) {
+            NativeSearchOverlay.showError("无法打开相册：" + e.getMessage());
+        }
+    }
+
+    /** 相册选图结果：解码后走与裁剪层相同的本地 OCR → 题库匹配通道。 */
+    private void handlePickedPhoto(Uri uri) {
+        try {
+            // 先取宽高再按目标尺寸采样解码，控制内存（选图可能是原图 12MP+）。
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            java.io.InputStream boundsStream = getContentResolver().openInputStream(uri);
+            if (boundsStream != null) {
+                try { android.graphics.BitmapFactory.decodeStream(boundsStream, null, bounds); }
+                finally { try { boundsStream.close(); } catch (Exception ignored) {} }
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                NativeSearchOverlay.showError("图片解码失败，请换一张照片");
+                return;
+            }
+            int sample = 1;
+            int target = 4096;
+            while ((bounds.outWidth / sample) > target || (bounds.outHeight / sample) > target) sample *= 2;
+            android.graphics.Bitmap bitmap = null;
+            java.io.InputStream is = getContentResolver().openInputStream(uri);
+            if (is != null) {
+                try {
+                    android.graphics.BitmapFactory.Options full = new android.graphics.BitmapFactory.Options();
+                    full.inSampleSize = sample;
+                    bitmap = android.graphics.BitmapFactory.decodeStream(is, null, full);
+                } finally {
+                    try { is.close(); } catch (Exception ignored) {}
+                }
+            }
+            if (bitmap == null) {
+                NativeSearchOverlay.showError("图片解码失败，请换一张照片");
+                return;
+            }
+            Log.i(TAG, "MainActivity: photo picked " + bitmap.getWidth() + "x" + bitmap.getHeight() + " sample=" + sample);
+            NativeSearchOverlay.showStatus(this, "正在识别照片中的题目…");
+            NativeOcr.recognize(this, bitmap);
+        } catch (Exception e) {
+            Log.e(TAG, "handlePickedPhoto failed", e);
+            NativeSearchOverlay.showError("读取照片失败：" + e.getMessage());
+        }
+    }
+
     private void requestFloatingPermission() {
         Intent intent = new Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -182,6 +245,14 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_PHOTO_PICK) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                handlePickedPhoto(data.getData());
+            } else {
+                NativeSearchOverlay.showNotice(this, "已取消选图");
+            }
+            return;
+        }
         if (requestCode == FLOATING_PERMISSION_CODE) {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
