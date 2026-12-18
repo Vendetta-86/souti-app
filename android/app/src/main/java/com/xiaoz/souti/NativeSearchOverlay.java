@@ -3,6 +3,7 @@ package com.xiaoz.souti;
 import android.content.Context;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -39,6 +40,41 @@ public final class NativeSearchOverlay {
     private static Bitmap currentBitmap;
     private static final int BLUE = Color.rgb(47, 111, 237);
 
+    /** 框选记忆：保存上一次框选的归一化位置/大小（0..1 相对屏幕），跨分辨率/旋转按比例自适应。 */
+    private static final String CROP_PREFS = "souti_crop_memory";
+    private static final String KEY_NL = "sel_norm_left";
+    private static final String KEY_NT = "sel_norm_top";
+    private static final String KEY_NR = "sel_norm_right";
+    private static final String KEY_NB = "sel_norm_bottom";
+
+    private static boolean hasSavedSelection(Context c) {
+        try {
+            SharedPreferences p = c.getSharedPreferences(CROP_PREFS, Context.MODE_PRIVATE);
+            return p.contains(KEY_NL) && p.contains(KEY_NT) && p.contains(KEY_NR) && p.contains(KEY_NB);
+        } catch (Exception e) { return false; }
+    }
+
+    /** @return 归一化 [left, top, right, bottom]（0..1），无效/无记忆时返回 null。 */
+    private static float[] readSavedSelection(Context c) {
+        try {
+            SharedPreferences p = c.getSharedPreferences(CROP_PREFS, Context.MODE_PRIVATE);
+            float l = p.getFloat(KEY_NL, -1f);
+            float t = p.getFloat(KEY_NT, -1f);
+            float r = p.getFloat(KEY_NR, -1f);
+            float b = p.getFloat(KEY_NB, -1f);
+            if (l < 0 || t < 0 || r <= l || b <= t) return null;
+            return new float[]{l, t, r, b};
+        } catch (Exception e) { return null; }
+    }
+
+    private static void saveSelectionNorm(Context c, float l, float t, float r, float b) {
+        try {
+            c.getSharedPreferences(CROP_PREFS, Context.MODE_PRIVATE).edit()
+                    .putFloat(KEY_NL, l).putFloat(KEY_NT, t).putFloat(KEY_NR, r).putFloat(KEY_NB, b)
+                    .apply();
+        } catch (Exception ignored) {}
+    }
+
     private NativeSearchOverlay() {}
 
     public static void showCrop(Context context, Bitmap bitmap) {
@@ -62,7 +98,9 @@ public final class NativeSearchOverlay {
         bar.setGravity(Gravity.CENTER);
         bar.setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8));
         bar.setBackgroundColor(0xeF172033);
-        TextView tip = text(context, "拖动或拉伸蓝色选框，框住题干后点击搜索", 14, Color.WHITE);
+        TextView tip = text(context, hasSavedSelection(context)
+                ? "已恢复上次框选（可继续拖动/拉伸调整）· 框住题干后点击搜索"
+                : "拖动或拉伸蓝色选框，框住题干后点击搜索", 14, Color.WHITE);
         bar.addView(tip, new LinearLayout.LayoutParams(0, -2, 1));
         Button cancel = button(context, "取消", Color.DKGRAY);
         Button search = button(context, "搜索", BLUE);
@@ -280,11 +318,56 @@ public final class NativeSearchOverlay {
     private static int dp(Context c, int value) { return (int) (value * c.getResources().getDisplayMetrics().density + .5f); }
 
     private static final class CropSelectionView extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG); private final RectF rect = new RectF(); private float lastX, lastY; private int mode;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG); private final RectF rect = new RectF(); private float lastX, lastY; private int mode; private boolean dirty;
         CropSelectionView(Context c) { super(c); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(dp(c, 3)); paint.setColor(BLUE); }
-        @Override protected void onSizeChanged(int w, int h, int ow, int oh) { rect.set(w * .06f, h * .22f, w * .94f, h * .72f); }
+        @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+            if (w <= 0 || h <= 0) return;
+            // 框选记忆：有上一次框选则按比例恢复（跨分辨率自适应），否则用默认区域。
+            float[] saved = readSavedSelection(getContext());
+            if (saved != null) rect.set(saved[0] * w, saved[1] * h, saved[2] * w, saved[3] * h);
+            else rect.set(w * .06f, h * .22f, w * .94f, h * .72f);
+        }
         @Override protected void onDraw(Canvas c) { super.onDraw(c); Paint dim = new Paint(); dim.setColor(0x77000000); c.drawRect(0, 0, getWidth(), rect.top, dim); c.drawRect(0, rect.bottom, getWidth(), getHeight(), dim); c.drawRect(0, rect.top, rect.left, rect.bottom, dim); c.drawRect(rect.right, rect.top, getWidth(), rect.bottom, dim); c.drawRect(rect, paint); paint.setStyle(Paint.Style.FILL); c.drawCircle(rect.left, rect.top, 14, paint); c.drawCircle(rect.right, rect.bottom, 14, paint); paint.setStyle(Paint.Style.STROKE); }
-        @Override public boolean onTouchEvent(MotionEvent e) { float x=e.getX(), y=e.getY(), edge=dp(getContext(), 34); if(e.getAction()==MotionEvent.ACTION_DOWN){ lastX=x;lastY=y; mode=(Math.abs(x-rect.left)<edge?1:0)|(Math.abs(x-rect.right)<edge?2:0)|(Math.abs(y-rect.top)<edge?4:0)|(Math.abs(y-rect.bottom)<edge?8:0); if(mode==0 && rect.contains(x,y)) mode=16; return true;} if(e.getAction()==MotionEvent.ACTION_MOVE){float dx=x-lastX,dy=y-lastY;if(mode==16){rect.offset(dx,dy); if(rect.left<0)rect.offset(-rect.left,0);if(rect.right>getWidth())rect.offset(getWidth()-rect.right,0);if(rect.top<0)rect.offset(0,-rect.top);if(rect.bottom>getHeight())rect.offset(0,getHeight()-rect.bottom);}else{if((mode&1)!=0)rect.left=Math.min(x,rect.right-edge);if((mode&2)!=0)rect.right=Math.max(x,rect.left+edge);if((mode&4)!=0)rect.top=Math.min(y,rect.bottom-edge);if((mode&8)!=0)rect.bottom=Math.max(y,rect.top+edge);}lastX=x;lastY=y;invalidate();return true;} return true; }
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            float x = e.getX(), y = e.getY(), edge = dp(getContext(), 34);
+            if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                lastX = x; lastY = y;
+                mode = (Math.abs(x - rect.left) < edge ? 1 : 0) | (Math.abs(x - rect.right) < edge ? 2 : 0)
+                     | (Math.abs(y - rect.top) < edge ? 4 : 0) | (Math.abs(y - rect.bottom) < edge ? 8 : 0);
+                if (mode == 0 && rect.contains(x, y)) mode = 16;
+                dirty = false;
+                return true;
+            }
+            if (e.getAction() == MotionEvent.ACTION_MOVE) {
+                float dx = x - lastX, dy = y - lastY;
+                if (mode == 16) {
+                    rect.offset(dx, dy);
+                    if (rect.left < 0) rect.offset(-rect.left, 0);
+                    if (rect.right > getWidth()) rect.offset(getWidth() - rect.right, 0);
+                    if (rect.top < 0) rect.offset(0, -rect.top);
+                    if (rect.bottom > getHeight()) rect.offset(0, getHeight() - rect.bottom);
+                } else {
+                    if ((mode & 1) != 0) rect.left = Math.min(x, rect.right - edge);
+                    if ((mode & 2) != 0) rect.right = Math.max(x, rect.left + edge);
+                    if ((mode & 4) != 0) rect.top = Math.min(y, rect.bottom - edge);
+                    if ((mode & 8) != 0) rect.bottom = Math.max(y, rect.top + edge);
+                }
+                if (dx != 0 || dy != 0) dirty = true;
+                lastX = x; lastY = y;
+                invalidate();
+                return true;
+            }
+            if (e.getAction() == MotionEvent.ACTION_UP) {
+                // 框选记忆：用户调整过（拖动/拉伸）就记住新的归一化位置与大小，下次搜题自动恢复。
+                if (dirty) {
+                    int w = getWidth(), h = getHeight();
+                    if (w > 0 && h > 0) saveSelectionNorm(getContext(), rect.left / w, rect.top / h, rect.right / w, rect.bottom / h);
+                }
+                mode = 0; dirty = false;
+                invalidate();
+            }
+            return true;
+        }
         Bitmap crop(Bitmap source) { if(source==null || getWidth()==0 || getHeight()==0)return null; int l=Math.max(0,Math.round(rect.left/getWidth()*source.getWidth())),t=Math.max(0,Math.round(rect.top/getHeight()*source.getHeight())),r=Math.min(source.getWidth(),Math.round(rect.right/getWidth()*source.getWidth())),b=Math.min(source.getHeight(),Math.round(rect.bottom/getHeight()*source.getHeight())); return Bitmap.createBitmap(source,l,t,Math.max(1,r-l),Math.max(1,b-t)); }
     }
 }
