@@ -16,3 +16,8 @@ tmp-*.png
 *.log
 .DS_Store
 Thumbs.db
+
+# local diagnostics/build logs
+.logcat*.txt
+.screen*.png
+build*.log
