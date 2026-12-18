@@ -260,6 +260,8 @@ public class CameraSearchActivity extends AppCompatActivity {
     /**
      * 1.2.3 的 ImageProxy 没有 toBitmap()：RGBA_8888 → ARGB Bitmap。
      * 开启 setOutputImageRotationEnabled(true) 后，交付的 buffer 已是正立（竖屏、无需再旋转）。
+     * 注意：相机交付的 plane buffer 通常是 direct ByteBuffer，不能调 .array()（会抛
+     * UnsupportedOperationException），改用 get() 把原始字节读到堆数组，两种 buffer 都兼容。
      * 降采样到宽 1280 以内，OCR 足够且快。
      */
     private Bitmap proxyToBitmap(ImageProxy proxy) {
@@ -270,7 +272,10 @@ public class CameraSearchActivity extends AppCompatActivity {
         int targetH = Math.min(height / scale, 720);
         if (targetH < 160) targetH = Math.min(height, 160);
         ImageProxy.PlaneProxy plane = proxy.getPlanes()[0];
-        byte[] buf = plane.getBuffer().array();
+        java.nio.ByteBuffer buffer = plane.getBuffer();
+        int bufLen = buffer.remaining();
+        byte[] buf = new byte[bufLen];
+        buffer.duplicate().get(buf); // 不区分 direct/heap，按原始字节读
         int rowStride = plane.getRowStride();
         int[] pixels = new int[targetW * targetH];
         for (int row = 0; row < targetH; row++) {
@@ -279,6 +284,7 @@ public class CameraSearchActivity extends AppCompatActivity {
             for (int col = 0; col < targetW; col++) {
                 int srcCol = col * scale;
                 int p = base + srcCol * 4;
+                if (p + 3 >= bufLen) return null; // buffer 异常时如实返回，交给上层提示重试
                 int r = buf[p] & 0xFF;
                 int g = buf[p + 1] & 0xFF;
                 int b = buf[p + 2] & 0xFF;
