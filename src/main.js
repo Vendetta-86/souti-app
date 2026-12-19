@@ -314,11 +314,14 @@ window.__souti_overlay_match = async (text) => {
     if (!plugin) throw new Error('原生搜题悬浮层不可用');
     await loadBankIntoIndex();
     if (!index.size) throw new Error('题库为空，请先导入题库');
-    const matches = index.search(text, 5).map(({ item, score }) => {
+    const matches = index.searchScan(text, 5).map(({ item, score }) => {
       const answer = resolveAnswer(item);
       return { question: item.question, answer: answer.text || '题库未提供答案', options: item.options || [], score };
     });
     console.info('[overlay-match] complete', matches.length);
+    console.info('[overlay-match] diagnostic', JSON.stringify({ text, bankSize: index.size,
+      candidates: index.search(text, 3).map(({ item, score }) => ({ question: item.question, score })),
+      selected: matches.map(m => ({ question: m.question, score: m.score })) }));
     await plugin.showOverlayResults({ payload: JSON.stringify({ text, matches }) });
   } catch (e) {
     console.error('[overlay-match]', e);

@@ -151,7 +151,7 @@ public final class NativeSearchOverlay {
             ScrollView scroll = new ScrollView(context);
             LinearLayout list = new LinearLayout(context); list.setOrientation(LinearLayout.VERTICAL);
             if (matches == null || matches.length() == 0) {
-                list.addView(text(context, "没有足够接近的题目，可点「重新框选」微调框选范围后重试。", 16, Color.DKGRAY));
+                list.addView(text(context, "没有找到足够接近的题目。实时扫描时请关闭结果，让题干清晰完整地进入画面，点击画面对焦后继续扫描；也请确认已导入对应题库。", 16, Color.DKGRAY));
             } else for (int i = 0; i < matches.length(); i++) {
                 JSONObject item = matches.getJSONObject(i);
                 LinearLayout row = new LinearLayout(context); row.setOrientation(LinearLayout.VERTICAL);
@@ -176,9 +176,13 @@ public final class NativeSearchOverlay {
             }
             scroll.addView(list); card.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
             root.addView(card, new FrameLayout.LayoutParams(-1, dp(context, 620), Gravity.CENTER));
-            close.setOnClickListener(v -> { close(); MainActivity.showFloatingButton(); });
+            close.setOnClickListener(v -> { close(); CameraSearchActivity.resumeAfterResult(); MainActivity.showFloatingButton(); });
             show(context, root);
         } catch (Exception error) { showError("结果显示失败：" + error.getMessage()); }
+    }
+
+    public static void clearPreviousCropForCamera() {
+        lastSearchBitmap = null;
     }
 
     public static void showError(String message) {
@@ -190,7 +194,7 @@ public final class NativeSearchOverlay {
         root.addView(text(context, "搜题未完成", 20, Color.rgb(25, 35, 58)));
         root.addView(text(context, message, 16, Color.DKGRAY));
         Button close = button(context, "关闭", BLUE); root.addView(close);
-        close.setOnClickListener(v -> { close(); MainActivity.showFloatingButton(); }); show(context, root);
+        close.setOnClickListener(v -> { close(); CameraSearchActivity.resumeAfterResult(); MainActivity.showFloatingButton(); }); show(context, root);
     }
 
     /** 悬浮窗环境中系统 Toast 常被厂商系统隐藏，改用自身的短暂提示条。 */

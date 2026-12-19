@@ -1,7 +1,7 @@
 {
   "name": "souti-app",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.2.0",
   "type": "module",
   "description": "本地搜题：题库存手机本地，读取屏幕截图 OCR 后模糊匹配出答案",
   "scripts": {

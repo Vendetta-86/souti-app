@@ -1,10 +1,12 @@
 # souti-app 截屏封锁绕过方案 — 技术备查文档
 
+> 当前版本更新为 **v1.2.0**。下方 v1.0.x 发布数据作为历史记录保留；本版相机实时扫描、结果暂停/关闭恢复、匹配改进及截图框选记忆说明见 [v1.2.0 发布说明](releases/v1.2.0.md)。验证范围为构建、USB 安装和用户单题正确反馈，尚未完成大样本准确率验证。
+
 - **仓库**: `https://github.com/Vendetta-86/souti-app`
 - **基线提交**: `d0d87b0` (feat: polish mobile search interface)
 - **核心提交**: `56b40ad` (feat: bypass FLAG_SECURE screenshot blocking via accessibility text-first search, 7 文件, +269/-10)
 - **合规收敛提交**: `cd61294` (feat: accessibility consent gate + minimal-permission hardening, 7 文件, +169/-10)
-- **版本**: `v1.0.8`（当前，Release id 487622514，APK 73,915,888 字节/build14）；`v1.0.7`（id 486203495）/ `v1.0.6`（id 486134597）/ `v1.0.5`（id 484883771）/ `v1.0.4`（id 484810390）/ `v1.0.3`（id 484772636）/ `v1.0.2`（id 483338070）留档
+- **历史版本**: `v1.0.8`（Release id 487622514，APK 73,915,888 字节/build14）；`v1.0.7`（id 486203495）/ `v1.0.6`（id 486134597）/ `v1.0.5`（id 484883771）/ `v1.0.4`（id 484810390）/ `v1.0.3`（id 484772636）/ `v1.0.2`（id 483338070）留档
 - **构建验证**: `assembleDebug` BUILD SUCCESSFUL（v1.0.2=build5；v1.0.3=build8；授权卡目标包名=build9；同意后前台复核=build10；读取入口统一=build11；文案修正=build12；焦点修复=build13；拍照兑底=build14，均 7–28s）
 - **文档日期**: 2026-12-18（更新：合规收敛 + 链路走查 + 最终评级 + 同意后目标复核 + 读取入口统一 + 弹层焦点修复 + 拍照兑底 + 真机诊断记录）
 

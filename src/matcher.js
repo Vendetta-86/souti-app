@@ -117,4 +117,31 @@ export class QuestionIndex {
     scored.sort((a, b) => b.score - a.score);
     return scored.slice(0, topK);
   }
+
+  /** Camera OCR includes surrounding UI and choices. Rank overlapping local text windows too. */
+  searchScan(query, topK = 5) {
+    const results = new Map();
+    const candidates = [query];
+    const lines = String(query || '').split(/\n+/).map(s => s.trim()).filter(Boolean).slice(0, 32);
+    for (let i = 0; i < lines.length; i++) {
+      let segment = '';
+      for (let j = i; j < Math.min(lines.length, i + 4); j++) {
+        segment += lines[j];
+        if (normalize(segment).length >= 12) candidates.push(segment);
+      }
+    }
+    for (const candidate of candidates) {
+      for (const hit of this.search(candidate, topK)) {
+        const previous = results.get(hit.item);
+        if (!previous || hit.score > previous.score) results.set(hit.item, hit);
+      }
+    }
+    const ranked = [...results.values()].sort((a, b) => b.score - a.score);
+    // Shared fragments alone are insufficient evidence for an answer.
+    if (!ranked.length || ranked[0].score < 0.42) return [];
+    if (ranked.length > 1 && ranked[0].score < 0.85
+        && ranked[0].score - ranked[1].score < 0.06
+        && normalize(ranked[0].item.question) !== normalize(ranked[1].item.question)) return [];
+    return ranked.filter(hit => hit.score >= 0.42).slice(0, topK);
+  }
 }
