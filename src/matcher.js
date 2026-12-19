@@ -28,6 +28,21 @@ function dice(a, b) {
   return (2 * inter) / (A.size + B.size);
 }
 
+/** Compare an OCR excerpt with local windows, rather than penalizing unseen question text. */
+function excerptScore(query, target) {
+  if (query.length < 16 || target.length < query.length * 1.35) return 0;
+  let best = 0;
+  const step = Math.max(1, Math.floor(query.length / 12));
+  for (const ratio of [0.85, 1, 1.15]) {
+    const length = Math.min(target.length, Math.round(query.length * ratio));
+    for (let start = 0; start <= target.length - length; start += step) {
+      best = Math.max(best, dice(query, target.slice(start, start + length)));
+    }
+    best = Math.max(best, dice(query, target.slice(-length)));
+  }
+  return best >= 0.72 ? best * 0.95 : 0;
+}
+
 /** 截断编辑距离相似度（只对短文本，控制开销） */
 function editSim(a, b) {
   const maxLen = 48;
@@ -121,19 +136,22 @@ export class QuestionIndex {
   /** Camera OCR includes surrounding UI and choices. Rank overlapping local text windows too. */
   searchScan(query, topK = 5) {
     const results = new Map();
-    const candidates = [query];
+    const candidates = new Set([String(query || '')]);
     const lines = String(query || '').split(/\n+/).map(s => s.trim()).filter(Boolean).slice(0, 32);
     for (let i = 0; i < lines.length; i++) {
       let segment = '';
       for (let j = i; j < Math.min(lines.length, i + 4); j++) {
         segment += lines[j];
-        if (normalize(segment).length >= 12) candidates.push(segment);
+        if (normalize(segment).length >= 12) candidates.add(segment);
       }
     }
     for (const candidate of candidates) {
-      for (const hit of this.search(candidate, topK)) {
-        const previous = results.get(hit.item);
-        if (!previous || hit.score > previous.score) results.set(hit.item, hit);
+      const normalized = normalize(candidate);
+      for (const hit of this.search(candidate, 40, 0)) {
+        hit.score = Math.max(hit.score, excerptScore(normalized, hit.item.norm));
+        const key = hit.item.norm + '\u0000' + hit.item.answer + '\u0000' + JSON.stringify(hit.item.options);
+        const previous = results.get(key);
+        if (!previous || hit.score > previous.score) results.set(key, hit);
       }
     }
     const ranked = [...results.values()].sort((a, b) => b.score - a.score);

@@ -1,0 +1,21 @@
+import { QuestionIndex } from '../src/matcher.js';
+const tabs = await (await fetch('http://127.0.0.1:19222/json')).json();
+const tab = tabs.find(t => t.url.startsWith('https://localhost'));
+if (!tab) throw Error('App WebView unavailable');
+const socket = new WebSocket(tab.webSocketDebuggerUrl);
+await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+const expression = `new Promise((resolve,reject)=>{const r=indexedDB.open('souti');r.onsuccess=()=>{const db=r.result;const q=db.transaction('questions','readonly').objectStore('questions').getAll();q.onsuccess=()=>{resolve(q.result);db.close()};q.onerror=()=>reject(String(q.error))};r.onerror=()=>reject(String(r.error))})`;
+const response = new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(Error('WebView diagnostic timeout')), 12000);
+  socket.onmessage = e => {const d=JSON.parse(e.data);if(d.id===1){clearTimeout(timer);resolve(d)}};
+});
+socket.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression,awaitPromise:true,returnByValue:true}}));
+const result = await response;
+socket.close();
+const rows = result.result?.result?.value;
+if (!Array.isArray(rows)) throw Error(JSON.stringify(result));
+const index = new QuestionIndex(); rows.forEach(row => index.add(row));
+const query = process.argv[2];
+if (!query) throw Error('Pass recognized text');
+const brief = hits => hits.map(({item,score}) => ({id:item.id,question:item.question,answer:item.answer,score}));
+console.log(JSON.stringify({bankSize:index.size,query,raw:brief(index.search(query,3,0)),scan:brief(index.searchScan(query,3))},null,2));

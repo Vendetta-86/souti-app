@@ -65,7 +65,7 @@ public class CameraSearchActivity extends AppCompatActivity {
     /** 触发搜索后的冷却时间：避免同一题面反复触发。 */
     private static final long TRIGGER_COOLDOWN_MS = 10000;
     /** 连续多少帧检测结果一致才自动搜索。 */
-    private static final int STABLE_FRAMES_REQUIRED = 2;
+    private static final int STABLE_FRAMES_REQUIRED = 3;
 
     private PreviewView previewView;
     private TextView statusView;
